@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Scene, SceneType } from "../storyboard/schema";
 import { log } from "../util/log";
+import { restoreWords, toSpoken } from "./lexicon";
 
 const VOICE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "voice");
 const AUDIO = /\.(mp3|wav|m4a|flac|ogg)$/i;
@@ -82,13 +83,15 @@ export async function narrate(scenes: Scene[], opts: NarratorOptions): Promise<N
   const jobPath = path.join(opts.workDir, "narration-job.json");
   const wavPath = path.join(opts.workDir, "narration.wav");
   const timingsPath = path.join(opts.workDir, "narration-timings.json");
+  // The voice reads pronunciation-fixed text; subtitles get the original spelling back below.
+  const spoken = scenes.map((s) => toSpoken(s.narration));
 
   await writeFile(
     jobPath,
     JSON.stringify(
       {
         language: NARRATION_LANGUAGE,
-        scenes: scenes.map((s, i) => ({ text: s.narration, reference: path.resolve(references[i]!) })),
+        scenes: scenes.map((_, i) => ({ text: spoken[i]!.spoken, reference: path.resolve(references[i]!) })),
         sample_rate: 48000,
         seed: opts.seed,
         device: opts.device,
@@ -112,11 +115,21 @@ export async function narrate(scenes: Scene[], opts: NarratorOptions): Promise<N
   return {
     wavPath,
     durationSeconds: timings.duration,
-    words: timings.words,
+    words: restoreSceneWords(scenes, spoken, timings.words),
     engine: timings.engine,
     references: references.map((r) => path.basename(r)),
     lowConfidenceSentences: timings.sentences.filter((s) => s.similarity < 0.72).length,
   };
+}
+
+/** Puts the original spelling back on the timed words, scene by scene. */
+export function restoreSceneWords(scenes: Scene[], spoken: Array<{ spans: number[] }>, words: SpokenWord[]): SpokenWord[] {
+  return scenes.flatMap((scene, i) => {
+    const sceneWords = words.filter((w) => w.scene === i);
+    const restored = restoreWords(scene.narration, spoken[i]!.spans, sceneWords);
+    if (!restored) log.warn("Could not map spoken words back to the script; subtitles use the spoken form", { scene: i });
+    return restored ?? sceneWords;
+  });
 }
 
 function runPython(python: string, args: string[]): Promise<void> {

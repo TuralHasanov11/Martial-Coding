@@ -12,6 +12,11 @@ const boolish = z
 
 /** YouTube Shorts length limit: https://support.google.com/youtube/answer/15424877 */
 export const SHORTS_MAX_SECONDS = 180;
+/**
+ * Default length limit. News Shorts hold viewers best when they are tight, so the
+ * default is a minute; raise MAX_VIDEO_SECONDS (up to 180) for dense topics.
+ */
+export const DEFAULT_MAX_VIDEO_SECONDS = 60;
 
 const intish = (fallback: number) =>
   z
@@ -55,7 +60,7 @@ const EnvSchema = z.object({
   MAX_NEW_POSTS_PER_SOURCE: intish(3),
   MAX_ATTEMPTS: intish(3),
   /** Whole video, including lead-in and outro tail. YouTube Shorts allow at most 3 minutes, so 180 is the ceiling. */
-  MAX_VIDEO_SECONDS: intish(SHORTS_MAX_SECONDS).pipe(z.number().min(30).max(SHORTS_MAX_SECONDS)),
+  MAX_VIDEO_SECONDS: intish(DEFAULT_MAX_VIDEO_SECONDS).pipe(z.number().min(30).max(SHORTS_MAX_SECONDS)),
   /** Remotion GL backend. "swangle" for Linux servers without GPU (GitHub Actions), "angle" for desktops. */
   RENDER_GL: z.enum(["angle", "angle-egl", "swangle", "egl", "swiftshader", "vulkan"]).default("swangle"),
   RENDER_CONCURRENCY: z

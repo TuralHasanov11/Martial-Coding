@@ -1,11 +1,15 @@
 import type React from "react";
-import { interpolate, useCurrentFrame } from "remotion";
+import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { Scene } from "../../src/storyboard/schema";
-import { GlassCard, IconTile, Kicker, KineticText, formatNumber, useEnter } from "../components/motion";
-import { COUNT_FRAMES, ENTER_FRAMES, itemCount, itemFrame } from "../timing";
+import { Callouts, GlassCard, IconTile, Kicker, KineticText, formatNumber, useEnter } from "../components/motion";
+import { fitFontSize, fitMonoSize } from "../fit";
+import { COUNT_FRAMES, ENTER_FRAMES, type ScenePlan, comparisonTitleIndexes, spotlightIndex } from "../timing";
 import { FONT, MONO, type Palette, SAFE } from "../theme";
 
-type Props<T extends Scene["type"]> = { scene: Extract<Scene, { type: T }>; palette: Palette; duration: number };
+type Props<T extends Scene["type"]> = { scene: Extract<Scene, { type: T }>; palette: Palette; plan: ScenePlan };
+
+/** Width of the content column inside the Shorts safe zone. */
+const W = SAFE.right - SAFE.left;
 
 /** Content area inside the Shorts safe zone, above the subtitles. */
 const Stage: React.FC<{ children: React.ReactNode; justify?: "center" | "flex-start" }> = ({ children, justify = "center" }) => (
@@ -31,28 +35,60 @@ const Heading: React.FC<{ text: string; palette: Palette; size?: number; kicker:
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
       <Kicker text={kicker} palette={palette} progress={p} />
-      <KineticText text={text} size={size} align="left" />
+      <KineticText text={text} size={fitFontSize(text, { max: size, min: 52, width: W, maxLines: 2, em: 0.6 })} align="left" />
     </div>
   );
 };
 
-export const HookScene: React.FC<Props<"hook">> = ({ scene, palette }) => {
+/**
+ * Spotlight beat: which item the narrator is on during a long stretch, and how far
+ * its highlight has animated in (0..1). Every beat moves the spotlight to the next item.
+ */
+function useSpotlight(plan: ScenePlan, count: number): { index: number; progress: number } {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const index = spotlightIndex(frame, plan.beats, count);
+  if (index < 0) return { index, progress: 0 };
+  const since = Math.max(...plan.beats.filter((b) => b <= frame));
+  return { index, progress: spring({ frame: frame - since, fps, config: { damping: 14, stiffness: 160 } }) };
+}
+
+/** Single-visual scenes have no items to spotlight: each beat gives the main visual a short pulse instead (0..1..0). */
+function useBeatPulse(plan: ScenePlan): number {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const past = plan.beats.filter((b) => b <= frame);
+  if (!past.length) return 0;
+  const t = frame - Math.max(...past);
+  const up = spring({ frame: t, fps, config: { damping: 12, stiffness: 180 } });
+  return up * interpolate(t, [8, 26], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+}
+
+const spotOf = (spot: { index: number; progress: number }, i: number) => (spot.index === i ? spot.progress : 0);
+
+export const HookScene: React.FC<Props<"hook">> = ({ scene, palette, plan }) => {
   const frame = useCurrentFrame();
   const icon = useEnter(4, { damping: 9 });
   const sub = useEnter(ENTER_FRAMES + 10);
   const shake = frame < 8 ? Math.sin(frame * 3) * (8 - frame) * 2 : 0;
+  const pulse = useBeatPulse(plan);
   return (
     <Stage>
-      <div style={{ display: "flex", justifyContent: "center", transform: `translateX(${shake}px)` }}>
+      <div style={{ display: "flex", justifyContent: "center", transform: `translateX(${shake}px) scale(${1 + 0.12 * pulse}) rotate(${pulse * 6}deg)` }}>
         <IconTile name={scene.icon} size={220} palette={palette} progress={icon} />
       </div>
-      <KineticText text={scene.headline} size={112} highlight={palette.primary} stagger={4} />
+      <KineticText
+        text={scene.headline}
+        size={fitFontSize(scene.headline, { max: 124, min: 84, width: W, maxLines: 3, em: 0.62 })}
+        highlight={palette.primary}
+        stagger={4}
+      />
       {scene.subline && (
         <div
           style={{
             fontFamily: FONT,
             fontWeight: 700,
-            fontSize: 46,
+            fontSize: fitFontSize(scene.subline, { max: 48, min: 38, width: W, maxLines: 2, em: 0.55 }),
             color: "rgba(255,255,255,0.82)",
             textAlign: "center",
             opacity: sub,
@@ -62,40 +98,44 @@ export const HookScene: React.FC<Props<"hook">> = ({ scene, palette }) => {
           {scene.subline}
         </div>
       )}
+      <Callouts texts={scene.callouts} frames={plan.callouts} palette={palette} />
     </Stage>
   );
 };
 
-export const BulletsScene: React.FC<Props<"bullets">> = ({ scene, palette, duration }) => {
-  const n = itemCount(scene);
+export const BulletsScene: React.FC<Props<"bullets">> = ({ scene, palette, plan }) => {
+  const spot = useSpotlight(plan, scene.items.length);
   return (
     <Stage>
       <Heading kicker="Highlights" text={scene.heading} palette={palette} />
       <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
         {scene.items.map((item, i) => (
-          <BulletRow key={i} delay={itemFrame(i, n, duration)} palette={palette} icon={item.icon} text={item.text} />
+          <BulletRow key={i} delay={plan.items[i] ?? 0} palette={palette} icon={item.icon} text={item.text} highlight={spotOf(spot, i)} />
         ))}
       </div>
     </Stage>
   );
 };
 
-const BulletRow: React.FC<{ delay: number; palette: Palette; icon: Extract<Scene, { type: "bullets" }>["items"][number]["icon"]; text: string }> = ({
+const BulletRow: React.FC<{ delay: number; palette: Palette; icon: Extract<Scene, { type: "bullets" }>["items"][number]["icon"]; text: string; highlight: number }> = ({
   delay,
   palette,
   icon,
   text,
+  highlight,
 }) => {
   const p = useEnter(delay);
   return (
-    <GlassCard progress={p} palette={palette} from="left" style={{ padding: "26px 30px", display: "flex", alignItems: "center", gap: 30 }}>
+    <GlassCard progress={p} palette={palette} from="left" highlight={highlight} style={{ padding: "26px 30px", display: "flex", alignItems: "center", gap: 30 }}>
       <IconTile name={icon} size={96} palette={palette} progress={p} />
-      <div style={{ fontFamily: FONT, fontWeight: 800, fontSize: 50, color: "#fff", lineHeight: 1.12 }}>{text}</div>
+      <div style={{ fontFamily: FONT, fontWeight: 800, fontSize: fitFontSize(text, { max: 52, min: 40, width: W - 186, maxLines: 2, em: 0.57 }), color: "#fff", lineHeight: 1.12 }}>
+        {text}
+      </div>
     </GlassCard>
   );
 };
 
-export const StatScene: React.FC<Props<"stat">> = ({ scene, palette }) => {
+export const StatScene: React.FC<Props<"stat">> = ({ scene, palette, plan }) => {
   const frame = useCurrentFrame();
   const enter = useEnter(ENTER_FRAMES);
   const count = interpolate(frame, [ENTER_FRAMES, ENTER_FRAMES + COUNT_FRAMES], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
@@ -103,10 +143,12 @@ export const StatScene: React.FC<Props<"stat">> = ({ scene, palette }) => {
   const landed = useEnter(ENTER_FRAMES + COUNT_FRAMES, { damping: 8, stiffness: 200 });
   const value = formatNumber(scene.value * eased, scene.decimals);
   const ring = 2 * Math.PI * 300;
+  const text = `${scene.prefix ?? ""}${formatNumber(scene.value, scene.decimals)}${scene.suffix ?? ""}`;
+  const pulse = useBeatPulse(plan);
   return (
     <Stage>
-      <div style={{ position: "relative", height: 680, display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <svg width={700} height={700} style={{ position: "absolute", transform: `rotate(-90deg) scale(${0.8 + 0.2 * enter})`, opacity: enter }}>
+      <div style={{ position: "relative", height: scene.callouts.length ? 600 : 680, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <svg width={700} height={700} style={{ position: "absolute", transform: `rotate(-90deg) scale(${(0.8 + 0.2 * enter) * (scene.callouts.length ? 0.88 : 1)})`, opacity: enter }}>
           <circle cx={350} cy={350} r={300} stroke="rgba(255,255,255,0.08)" strokeWidth={26} fill="none" />
           <circle
             cx={350}
@@ -127,11 +169,11 @@ export const StatScene: React.FC<Props<"stat">> = ({ scene, palette }) => {
             style={{
               fontFamily: FONT,
               fontWeight: 900,
-              fontSize: 170,
+              fontSize: fitFontSize(text, { max: 170, min: 110, width: 520, maxLines: 1, em: 0.62 }),
               color: "#fff",
               letterSpacing: -6,
-              transform: `scale(${1 + (1 - landed) * 0.15 * (count >= 1 ? 1 : 0)})`,
-              textShadow: `0 0 50px ${palette.glow}`,
+              transform: `scale(${1 + (1 - landed) * 0.15 * (count >= 1 ? 1 : 0) + 0.08 * pulse})`,
+              textShadow: `0 0 ${50 + 60 * pulse}px ${palette.glow}`,
               whiteSpace: "nowrap",
             }}
           >
@@ -141,35 +183,39 @@ export const StatScene: React.FC<Props<"stat">> = ({ scene, palette }) => {
           </div>
         </div>
       </div>
-      <KineticText text={scene.label} size={58} weight={800} delay={ENTER_FRAMES + 8} />
+      <KineticText text={scene.label} size={fitFontSize(scene.label, { max: 60, min: 44, width: W, maxLines: 2, em: 0.57 })} weight={800} delay={ENTER_FRAMES + 8} />
+      <Callouts texts={scene.callouts} frames={plan.callouts} palette={palette} />
     </Stage>
   );
 };
 
-export const BarChartScene: React.FC<Props<"bar_chart">> = ({ scene, palette, duration }) => {
+export const BarChartScene: React.FC<Props<"bar_chart">> = ({ scene, palette, plan }) => {
   const frame = useCurrentFrame();
-  const n = scene.bars.length;
+  const spot = useSpotlight(plan, scene.bars.length);
   const max = Math.max(...scene.bars.map((b) => b.value), 1e-9);
   return (
     <Stage>
       <Heading kicker="By the numbers" text={scene.heading} palette={palette} size={66} />
       <div style={{ display: "flex", flexDirection: "column", gap: 24, perspective: 1600 }}>
         {scene.bars.map((bar, i) => {
-          const delay = itemFrame(i, n, duration);
+          const delay = plan.items[i] ?? 0;
           const grow = interpolate(frame, [delay, delay + 22], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
           const eased = 1 - (1 - grow) ** 3;
           const pct = (bar.value / max) * eased;
-          const color = bar.highlight ? palette.primary : "rgba(255,255,255,0.35)";
+          const hi = spotOf(spot, i);
+          const color = bar.highlight ? palette.primary : `rgba(255,255,255,${0.35 + 0.3 * hi})`;
           return (
-            <div key={i} style={{ opacity: Math.min(1, grow * 3), transform: `rotateX(${(1 - eased) * 40}deg)` }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontFamily: FONT, fontWeight: 800, fontSize: 38, color: "#fff", marginBottom: 10 }}>
-                <span style={{ color: bar.highlight ? palette.primary : "rgba(255,255,255,0.85)" }}>{bar.label}</span>
+            <div key={i} style={{ opacity: Math.min(1, grow * 3), transform: `rotateX(${(1 - eased) * 40}deg) scale(${1 + 0.03 * hi})` }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 20, fontFamily: FONT, fontWeight: 800, fontSize: 44, color: "#fff", marginBottom: 10 }}>
+                <span style={{ color: bar.highlight ? palette.primary : "rgba(255,255,255,0.88)", fontSize: fitFontSize(bar.label, { max: 44, min: 34, width: W - 220, maxLines: 1, em: 0.57 }) }}>
+                  {bar.label}
+                </span>
                 <span>
                   {formatNumber(bar.value * eased, Number.isInteger(bar.value) ? 0 : 1)}
                   {scene.unit ?? ""}
                 </span>
               </div>
-              <div style={{ height: 46, borderRadius: 14, background: "rgba(255,255,255,0.07)", overflow: "hidden" }}>
+              <div style={{ height: 50, borderRadius: 14, background: "rgba(255,255,255,0.07)", overflow: "hidden", boxShadow: hi > 0.05 ? `0 0 ${30 * hi}px ${palette.glow}` : "none" }}>
                 <div
                   style={{
                     width: `${pct * 100}%`,
@@ -184,34 +230,34 @@ export const BarChartScene: React.FC<Props<"bar_chart">> = ({ scene, palette, du
           );
         })}
       </div>
-      {scene.note && (
-        <div style={{ fontFamily: FONT, fontWeight: 500, fontSize: 30, color: "rgba(255,255,255,0.55)" }}>{scene.note}</div>
-      )}
+      {scene.note && <div style={{ fontFamily: FONT, fontWeight: 600, fontSize: 32, color: "rgba(255,255,255,0.6)" }}>{scene.note}</div>}
     </Stage>
   );
 };
 
-export const ComparisonScene: React.FC<Props<"comparison">> = ({ scene, palette, duration }) => {
-  const n = itemCount(scene);
-  const left = useEnter(itemFrame(0, n, duration));
-  const right = useEnter(itemFrame(1, n, duration));
-  const vs = useEnter(itemFrame(1, n, duration) + 4, { damping: 8 });
-  let k = 2;
-  const column = (side: "left" | "right", data: { title: string; points: string[] }, p: number, accent: string) => (
-    <GlassCard progress={p} palette={palette} from={side} style={{ flex: 1, padding: "34px 28px", display: "flex", flexDirection: "column", gap: 22 }}>
-      <div style={{ fontFamily: FONT, fontWeight: 900, fontSize: 48, color: accent, lineHeight: 1.05 }}>{data.title}</div>
-      {data.points.map((pt) => {
-        const idx = k++;
-        return <Point key={idx} text={pt} delay={itemFrame(idx, n, duration)} />;
-      })}
+export const ComparisonScene: React.FC<Props<"comparison">> = ({ scene, palette, plan }) => {
+  const [leftIdx, rightIdx] = comparisonTitleIndexes(scene);
+  const left = useEnter(plan.items[leftIdx] ?? 0);
+  const right = useEnter(plan.items[rightIdx] ?? 0);
+  const vs = useEnter((plan.items[rightIdx] ?? 0) + 4, { damping: 8 });
+  const spot = useSpotlight(plan, 2);
+  const colWidth = (W - 28) / 2 - 56;
+  const column = (side: "left" | "right", data: { title: string; points: string[] }, p: number, accent: string, offset: number, hi: number) => (
+    <GlassCard progress={p} palette={palette} from={side} highlight={hi} style={{ flex: 1, padding: "34px 28px", display: "flex", flexDirection: "column", gap: 22 }}>
+      <div style={{ fontFamily: FONT, fontWeight: 900, fontSize: fitFontSize(data.title, { max: 50, min: 38, width: colWidth, maxLines: 2, em: 0.62 }), color: accent, lineHeight: 1.05 }}>
+        {data.title}
+      </div>
+      {data.points.map((pt, j) => (
+        <Point key={j} text={pt} delay={plan.items[offset + j] ?? 0} width={colWidth} />
+      ))}
     </GlassCard>
   );
   return (
     <Stage>
       <Heading kicker="Comparison" text={scene.heading} palette={palette} size={66} />
       <div style={{ position: "relative", display: "flex", gap: 28 }}>
-        {column("left", scene.left, left, palette.secondary)}
-        {column("right", scene.right, right, palette.primary)}
+        {column("left", scene.left, left, palette.secondary, leftIdx + 1, spotOf(spot, 0))}
+        {column("right", scene.right, right, palette.primary, rightIdx + 1, spotOf(spot, 1))}
         <div
           style={{
             position: "absolute",
@@ -239,36 +285,52 @@ export const ComparisonScene: React.FC<Props<"comparison">> = ({ scene, palette,
   );
 };
 
-const Point: React.FC<{ text: string; delay: number }> = ({ text, delay }) => {
+const Point: React.FC<{ text: string; delay: number; width: number }> = ({ text, delay, width }) => {
   const p = useEnter(delay);
   return (
-    <div style={{ fontFamily: FONT, fontWeight: 700, fontSize: 36, color: "rgba(255,255,255,0.9)", lineHeight: 1.2, opacity: p, transform: `translateY(${(1 - p) * 20}px)` }}>
+    <div
+      style={{
+        fontFamily: FONT,
+        fontWeight: 700,
+        fontSize: fitFontSize(text, { max: 38, min: 30, width: width - 30, maxLines: 3, em: 0.55 }),
+        color: "rgba(255,255,255,0.9)",
+        lineHeight: 1.2,
+        opacity: p,
+        transform: `translateY(${(1 - p) * 20}px)`,
+      }}
+    >
       • {text}
     </div>
   );
 };
 
-export const QuoteScene: React.FC<Props<"quote">> = ({ scene, palette }) => {
+export const QuoteScene: React.FC<Props<"quote">> = ({ scene, palette, plan }) => {
   const p = useEnter(ENTER_FRAMES);
   const mark = useEnter(2, { damping: 9 });
+  const pulse = useBeatPulse(plan);
   return (
     <Stage>
-      <div style={{ fontFamily: FONT, fontWeight: 900, fontSize: 260, lineHeight: 0.6, color: palette.primary, opacity: mark, transform: `scale(${mark})`, textShadow: `0 0 60px ${palette.glow}` }}>
+      <div style={{ fontFamily: FONT, fontWeight: 900, fontSize: 220, lineHeight: 0.6, color: palette.primary, opacity: mark, transform: `scale(${mark + 0.2 * pulse})`, textShadow: `0 0 60px ${palette.glow}` }}>
         “
       </div>
-      <GlassCard progress={p} palette={palette} style={{ padding: "44px 40px" }}>
-        <div style={{ fontFamily: FONT, fontWeight: 800, fontSize: 56, color: "#fff", lineHeight: 1.18 }}>{scene.text}</div>
-        <div style={{ marginTop: 28, fontFamily: FONT, fontWeight: 700, fontSize: 34, color: palette.primary }}>— {scene.attribution}</div>
+      <GlassCard progress={p} palette={palette} highlight={pulse} style={{ padding: "44px 40px" }}>
+        <div style={{ fontFamily: FONT, fontWeight: 800, fontSize: fitFontSize(scene.text, { max: 60, min: 40, width: W - 80, maxLines: 7, em: 0.57 }), color: "#fff", lineHeight: 1.18 }}>
+          {scene.text}
+        </div>
+        <div style={{ marginTop: 28, fontFamily: FONT, fontWeight: 700, fontSize: 36, color: palette.primary }}>— {scene.attribution}</div>
       </GlassCard>
+      <Callouts texts={scene.callouts} frames={plan.callouts} palette={palette} />
     </Stage>
   );
 };
 
-export const CodeScene: React.FC<Props<"code">> = ({ scene, palette, duration }) => {
+export const CodeScene: React.FC<Props<"code">> = ({ scene, palette, plan }) => {
   const frame = useCurrentFrame();
   const lines = scene.code.split("\n");
-  const n = lines.length;
   const p = useEnter(ENTER_FRAMES - 6);
+  const spot = useSpotlight(plan, lines.length);
+  // Three extra characters for the line-number gutter.
+  const size = fitMonoSize(lines.map((l) => `   ${l}`), { max: 40, min: 26, width: W - 60 });
   return (
     <Stage>
       <Heading kicker="Code" text={scene.heading} palette={palette} size={64} />
@@ -277,16 +339,17 @@ export const CodeScene: React.FC<Props<"code">> = ({ scene, palette, duration })
           {["#ff5f57", "#febc2e", "#28c840"].map((c) => (
             <div key={c} style={{ width: 20, height: 20, borderRadius: 10, background: c }} />
           ))}
-          <div style={{ marginLeft: 16, fontFamily: MONO, fontSize: 26, color: "rgba(255,255,255,0.55)" }}>{scene.language}</div>
+          <div style={{ marginLeft: 16, fontFamily: MONO, fontSize: 30, color: "rgba(255,255,255,0.6)" }}>{scene.language}</div>
         </div>
-        <div style={{ padding: "26px 30px", fontFamily: MONO, fontSize: 34, lineHeight: 1.5, color: "#e6edf3" }}>
+        <div style={{ padding: "26px 30px", fontFamily: MONO, fontSize: size, lineHeight: 1.5, color: "#e6edf3" }}>
           {lines.map((line, i) => {
-            const start = itemFrame(i, n, duration);
+            const start = plan.items[i] ?? 0;
             const chars = Math.floor(interpolate(frame, [start, start + 10], [0, line.length], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }));
             const cursor = frame >= start && chars < line.length;
+            const hi = spotOf(spot, i);
             return (
-              <div key={i} style={{ whiteSpace: "pre", minHeight: 51 }}>
-                <span style={{ color: "rgba(255,255,255,0.3)", marginRight: 22 }}>{String(i + 1).padStart(2, " ")}</span>
+              <div key={i} style={{ whiteSpace: "pre", minHeight: size * 1.5, margin: "0 -30px", padding: "0 30px", background: `${palette.primary}${Math.round(hi * 40).toString(16).padStart(2, "0")}` }}>
+                <span style={{ color: "rgba(255,255,255,0.3)", marginRight: size * 0.6 }}>{String(i + 1).padStart(2, " ")}</span>
                 {colorize(line.slice(0, chars), palette)}
                 {cursor && <span style={{ background: palette.primary, color: palette.primary }}>_</span>}
               </div>
@@ -319,10 +382,11 @@ function colorize(code: string, palette: Palette): React.ReactNode {
   return out;
 }
 
-export const StepsScene: React.FC<Props<"steps">> = ({ scene, palette, duration }) => {
+export const StepsScene: React.FC<Props<"steps">> = ({ scene, palette, plan }) => {
   const frame = useCurrentFrame();
   const n = scene.steps.length;
-  const lineProgress = interpolate(frame, [itemFrame(0, n, duration), itemFrame(n - 1, n, duration) + 10], [0, 1], {
+  const spot = useSpotlight(plan, n);
+  const lineProgress = interpolate(frame, [plan.items[0] ?? 0, (plan.items[n - 1] ?? 0) + 10], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
@@ -343,70 +407,114 @@ export const StepsScene: React.FC<Props<"steps">> = ({ scene, palette, duration 
           }}
         />
         {scene.steps.map((s, i) => (
-          <StepRow key={i} index={i} delay={itemFrame(i, n, duration)} palette={palette} icon={s.icon} title={s.title} />
+          <StepRow key={i} index={i} delay={plan.items[i] ?? 0} palette={palette} icon={s.icon} title={s.title} highlight={spotOf(spot, i)} />
         ))}
       </div>
     </Stage>
   );
 };
 
-const StepRow: React.FC<{ index: number; delay: number; palette: Palette; icon: Extract<Scene, { type: "steps" }>["steps"][number]["icon"]; title: string }> = ({
-  index,
-  delay,
-  palette,
-  icon,
-  title,
-}) => {
+const StepRow: React.FC<{
+  index: number;
+  delay: number;
+  palette: Palette;
+  icon: Extract<Scene, { type: "steps" }>["steps"][number]["icon"];
+  title: string;
+  highlight: number;
+}> = ({ index, delay, palette, icon, title, highlight }) => {
   const p = useEnter(delay);
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 30, opacity: Math.min(1, p * 1.5), transform: `translateX(${(1 - p) * 80}px)` }}>
-      <IconTile name={icon} size={104} palette={palette} progress={p} />
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 30,
+        opacity: Math.min(1, p * 1.5),
+        transform: `translateX(${(1 - p) * 80 + highlight * 14}px) scale(${1 + 0.04 * highlight})`,
+        transformOrigin: "left center",
+      }}
+    >
+      <IconTile name={icon} size={104} palette={palette} progress={Math.min(1, p + highlight * 0.6)} />
       <div>
-        <div style={{ fontFamily: FONT, fontWeight: 800, fontSize: 28, color: palette.primary, letterSpacing: 4 }}>ADIM {index + 1}</div>
-        <div style={{ fontFamily: FONT, fontWeight: 800, fontSize: 50, color: "#fff", lineHeight: 1.1 }}>{title}</div>
+        <div style={{ fontFamily: FONT, fontWeight: 800, fontSize: 32, color: palette.primary, letterSpacing: 4 }}>STEP {index + 1}</div>
+        <div
+          style={{
+            fontFamily: FONT,
+            fontWeight: 800,
+            fontSize: fitFontSize(title, { max: 52, min: 40, width: W - 144, maxLines: 2, em: 0.57 }),
+            color: highlight > 0.5 ? palette.primary : "#fff",
+            lineHeight: 1.1,
+          }}
+        >
+          {title}
+        </div>
       </div>
     </div>
   );
 };
 
-export const IconGridScene: React.FC<Props<"icon_grid">> = ({ scene, palette, duration }) => {
+export const IconGridScene: React.FC<Props<"icon_grid">> = ({ scene, palette, plan }) => {
   const n = scene.items.length;
   const cols = n <= 4 ? 2 : 3;
+  const spot = useSpotlight(plan, n);
+  const colWidth = (W - 26 * (cols - 1)) / cols;
   return (
     <Stage>
       <Heading kicker="Features" text={scene.heading} palette={palette} size={66} />
       <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: 26 }}>
         {scene.items.map((item, i) => (
-          <GridItem key={i} delay={itemFrame(i, n, duration)} palette={palette} icon={item.icon} label={item.label} cols={cols} />
+          <GridItem
+            key={i}
+            delay={plan.items[i] ?? 0}
+            palette={palette}
+            icon={item.icon}
+            label={item.label}
+            cols={cols}
+            labelWidth={colWidth - 36}
+            highlight={spotOf(spot, i)}
+          />
         ))}
       </div>
     </Stage>
   );
 };
 
-const GridItem: React.FC<{ delay: number; palette: Palette; icon: Extract<Scene, { type: "icon_grid" }>["items"][number]["icon"]; label: string; cols: number }> = ({
-  delay,
-  palette,
-  icon,
-  label,
-  cols,
-}) => {
+const GridItem: React.FC<{
+  delay: number;
+  palette: Palette;
+  icon: Extract<Scene, { type: "icon_grid" }>["items"][number]["icon"];
+  label: string;
+  cols: number;
+  labelWidth: number;
+  highlight: number;
+}> = ({ delay, palette, icon, label, cols, labelWidth, highlight }) => {
   const p = useEnter(delay, { damping: 11 });
   return (
-    <GlassCard progress={p} palette={palette} style={{ padding: "32px 18px", display: "flex", flexDirection: "column", alignItems: "center", gap: 22 }}>
+    <GlassCard progress={p} palette={palette} highlight={highlight} style={{ padding: "32px 18px", display: "flex", flexDirection: "column", alignItems: "center", gap: 22 }}>
       <IconTile name={icon} size={cols === 2 ? 130 : 104} palette={palette} progress={p} />
-      <div style={{ fontFamily: FONT, fontWeight: 800, fontSize: cols === 2 ? 40 : 32, color: "#fff", textAlign: "center", lineHeight: 1.1 }}>{label}</div>
+      <div
+        style={{
+          fontFamily: FONT,
+          fontWeight: 800,
+          fontSize: fitFontSize(label, { max: cols === 2 ? 46 : 38, min: 32, width: labelWidth, maxLines: 2, em: 0.57 }),
+          color: "#fff",
+          textAlign: "center",
+          lineHeight: 1.1,
+        }}
+      >
+        {label}
+      </div>
     </GlassCard>
   );
 };
 
-export const OutroScene: React.FC<Props<"outro">> = ({ scene, palette }) => {
-  const frame = useCurrentFrame();
-  const cta = useEnter(ENTER_FRAMES + 12, { damping: 9 });
-  const glow = 0.6 + 0.4 * Math.sin(frame / 6);
+/** Outro while the narrator speaks: takeaway, then the call to action. The final still is rendered by FinalCard. */
+export const OutroScene: React.FC<Props<"outro">> = ({ scene, palette, plan }) => {
+  const cta = useEnter(plan.items[0] ?? ENTER_FRAMES + 12, { damping: 9 });
+  const pulse = useBeatPulse(plan);
   return (
     <Stage>
-      <KineticText text={scene.headline} size={92} highlight={palette.primary} />
+      <KineticText text={scene.headline} size={fitFontSize(scene.headline, { max: 96, min: 64, width: W, maxLines: 3, em: 0.62 })} highlight={palette.primary} />
       <div style={{ display: "flex", justifyContent: "center" }}>
         <div
           style={{
@@ -416,42 +524,39 @@ export const OutroScene: React.FC<Props<"outro">> = ({ scene, palette }) => {
             color: "#0b0b12",
             fontFamily: FONT,
             fontWeight: 900,
-            fontSize: 50,
-            transform: `scale(${cta})`,
-            boxShadow: `0 0 ${60 * glow}px ${palette.glow}`,
+            fontSize: 52,
+            transform: `scale(${cta * (1 + 0.08 * pulse)})`,
+            boxShadow: `0 0 ${50 * cta + 40 * pulse}px ${palette.glow}`,
           }}
         >
           {scene.cta}
         </div>
       </div>
-      <div style={{ textAlign: "center", fontFamily: FONT, fontWeight: 800, fontSize: 44, letterSpacing: 8, color: "rgba(255,255,255,0.8)", opacity: cta }}>
-        MARTIAL CODING
-      </div>
     </Stage>
   );
 };
 
-export const SceneView: React.FC<{ scene: Scene; palette: Palette; duration: number }> = ({ scene, palette, duration }) => {
+export const SceneView: React.FC<{ scene: Scene; palette: Palette; plan: ScenePlan }> = ({ scene, palette, plan }) => {
   switch (scene.type) {
     case "hook":
-      return <HookScene scene={scene} palette={palette} duration={duration} />;
+      return <HookScene scene={scene} palette={palette} plan={plan} />;
     case "bullets":
-      return <BulletsScene scene={scene} palette={palette} duration={duration} />;
+      return <BulletsScene scene={scene} palette={palette} plan={plan} />;
     case "stat":
-      return <StatScene scene={scene} palette={palette} duration={duration} />;
+      return <StatScene scene={scene} palette={palette} plan={plan} />;
     case "bar_chart":
-      return <BarChartScene scene={scene} palette={palette} duration={duration} />;
+      return <BarChartScene scene={scene} palette={palette} plan={plan} />;
     case "comparison":
-      return <ComparisonScene scene={scene} palette={palette} duration={duration} />;
+      return <ComparisonScene scene={scene} palette={palette} plan={plan} />;
     case "quote":
-      return <QuoteScene scene={scene} palette={palette} duration={duration} />;
+      return <QuoteScene scene={scene} palette={palette} plan={plan} />;
     case "code":
-      return <CodeScene scene={scene} palette={palette} duration={duration} />;
+      return <CodeScene scene={scene} palette={palette} plan={plan} />;
     case "steps":
-      return <StepsScene scene={scene} palette={palette} duration={duration} />;
+      return <StepsScene scene={scene} palette={palette} plan={plan} />;
     case "icon_grid":
-      return <IconGridScene scene={scene} palette={palette} duration={duration} />;
+      return <IconGridScene scene={scene} palette={palette} plan={plan} />;
     case "outro":
-      return <OutroScene scene={scene} palette={palette} duration={duration} />;
+      return <OutroScene scene={scene} palette={palette} plan={plan} />;
   }
 };

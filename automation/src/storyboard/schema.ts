@@ -38,19 +38,32 @@ const emphasis = z
 
 const base = { narration, emphasis };
 
+const cue = z
+  .string()
+  .describe(
+    "1-2 words copied exactly from this scene's narration, at the moment the narrator starts talking about this item. The item appears on screen when that word is spoken. Items are named in order.",
+  );
+
+const callouts = z
+  .array(z.string())
+  .describe(
+    "0-3 short on-screen callouts (max 4 words each, English) that add context to the main visual, e.g. 'vs Haiku 4.5', 'on average'. They pop in one by one while the narrator speaks, so the screen never sits still. Facts from the article only.",
+  );
+
 const HookScene = z.object({
   type: z.literal("hook"),
   ...base,
   headline: z.string().describe("Huge on-screen hook text, max 6 words, English"),
   subline: z.string().nullable().describe("Optional small line under the headline"),
   icon: IconSchema,
+  callouts,
 });
 
 const BulletsScene = z.object({
   type: z.literal("bullets"),
   ...base,
   heading: z.string(),
-  items: z.array(z.object({ icon: IconSchema, text: z.string().describe("max 7 words") })).describe("2-4 items"),
+  items: z.array(z.object({ icon: IconSchema, text: z.string().describe("max 7 words"), cue })).describe("2-4 items"),
 });
 
 const StatScene = z.object({
@@ -62,6 +75,7 @@ const StatScene = z.object({
   suffix: z.string().nullable().describe("e.g. '%', 'x', 'ms'"),
   label: z.string().describe("What the number means, max 8 words"),
   icon: IconSchema,
+  callouts,
 });
 
 const BarChartScene = z.object({
@@ -70,7 +84,7 @@ const BarChartScene = z.object({
   heading: z.string(),
   unit: z.string().nullable().describe("Shown after values, e.g. '%'"),
   bars: z
-    .array(z.object({ label: z.string(), value: z.number(), highlight: z.boolean() }))
+    .array(z.object({ label: z.string(), value: z.number(), highlight: z.boolean(), cue }))
     .describe("2-6 bars, values copied exactly from the article; highlight the subject of the video"),
   note: z.string().nullable().describe("Small footnote such as the benchmark name"),
 });
@@ -79,8 +93,8 @@ const ComparisonScene = z.object({
   type: z.literal("comparison"),
   ...base,
   heading: z.string(),
-  left: z.object({ title: z.string(), points: z.array(z.string()).describe("1-3 short points") }),
-  right: z.object({ title: z.string(), points: z.array(z.string()).describe("1-3 short points") }),
+  left: z.object({ title: z.string(), cue, points: z.array(z.string()).describe("1-3 short points") }),
+  right: z.object({ title: z.string(), cue, points: z.array(z.string()).describe("1-3 short points") }),
 });
 
 const QuoteScene = z.object({
@@ -88,6 +102,7 @@ const QuoteScene = z.object({
   ...base,
   text: z.string().describe("A short quote that appears verbatim in the article, max 25 words, in the article's own English wording"),
   attribution: z.string(),
+  callouts,
 });
 
 const CodeScene = z.object({
@@ -95,28 +110,28 @@ const CodeScene = z.object({
   ...base,
   heading: z.string(),
   language: z.string().describe("e.g. csharp, typescript, python, bash, json"),
-  code: z.string().describe("At most 10 short lines, max 38 characters per line, taken from or faithful to the article"),
+  code: z.string().describe("At most 10 short lines, max 34 characters per line, taken from or faithful to the article"),
 });
 
 const StepsScene = z.object({
   type: z.literal("steps"),
   ...base,
   heading: z.string(),
-  steps: z.array(z.object({ icon: IconSchema, title: z.string().describe("max 5 words") })).describe("2-5 steps in order"),
+  steps: z.array(z.object({ icon: IconSchema, title: z.string().describe("max 5 words"), cue })).describe("2-5 steps in order"),
 });
 
 const IconGridScene = z.object({
   type: z.literal("icon_grid"),
   ...base,
   heading: z.string(),
-  items: z.array(z.object({ icon: IconSchema, label: z.string().describe("max 3 words") })).describe("3-6 items"),
+  items: z.array(z.object({ icon: IconSchema, label: z.string().describe("max 3 words"), cue })).describe("3-6 items"),
 });
 
 const OutroScene = z.object({
   type: z.literal("outro"),
   ...base,
-  headline: z.string().describe("One-line takeaway, max 7 words"),
-  cta: z.string().describe("Short call to action, e.g. 'Subscribe for more'"),
+  headline: z.string().describe("One-line takeaway: what the viewer learned, max 7 words. Shown on the final frame under the thumbnail text."),
+  cta: z.string().describe("Short call to action, max 4 words, e.g. 'Follow for more'"),
 });
 
 export const SceneSchema = z.discriminatedUnion("type", [
@@ -136,10 +151,14 @@ export type SceneType = Scene["type"];
 
 /** Wire schema sent to Claude (structured outputs). */
 const LocalizedMetadata = z.object({
-  title: z.string().describe("YouTube Shorts title in this language, max 90 characters, catchy but truthful"),
+  title: z
+    .string()
+    .describe("YouTube Shorts title in this language, max 90 characters: starts with the product or topic name people search for, catchy but truthful"),
   description: z
     .string()
-    .describe("YouTube description in this language: 2-4 sentences, then the source line, then 3-6 hashtags"),
+    .describe(
+      "YouTube description in this language: 2-3 sentences whose first sentence names the product/topic and 2-3 search keywords, then the source line, then the outro's debate question, then 4-8 hashtags. No arrows.",
+    ),
 });
 
 export const StoryboardWireSchema = z.object({
@@ -147,7 +166,9 @@ export const StoryboardWireSchema = z.object({
     .object({ en: LocalizedMetadata, de: LocalizedMetadata, ru: LocalizedMetadata, tr: LocalizedMetadata, az: LocalizedMetadata })
     .describe("Title and description in English, German, Russian, Turkish and Azerbaijani (Latin script)"),
   tags: z.array(z.string()).describe("5-12 YouTube tags, lowercase"),
-  thumbnail_text: z.string().describe("2-4 word English text for the thumbnail"),
+  thumbnail_text: z
+    .string()
+    .describe("2-4 word English punchline that names the topic, e.g. 'Haiku 5.5 is here'. Dominant text of the final frame and the thumbnail."),
   accent: z.enum(ACCENTS).describe("Accent color family that fits the topic"),
   scenes: z.array(SceneSchema).describe("Ordered scenes. First must be 'hook', last must be 'outro'. 5-12 scenes."),
 });
@@ -175,8 +196,65 @@ export const StoryboardSchema = StoryboardWireSchema.superRefine((sb, ctx) => {
     if (s.type === "icon_grid" && (s.items.length < 3 || s.items.length > 6)) issue("icon_grid needs 3-6 items", p);
     if (s.type === "code" && s.code.split("\n").length > 12) issue("code longer than 12 lines", p);
     if (s.type === "stat" && (s.decimals < 0 || s.decimals > 2)) issue("decimals must be 0-2", p);
+    for (const [text, limit, field] of textLimits(s)) {
+      if (countWords(text) > limit) issue(`${field} "${text}" has ${countWords(text)} words; keep it to ${limit} or fewer so it fits on screen`, p);
+    }
+    if (s.type === "code") {
+      const long = s.code.split("\n").find((l) => l.length > MAX_CODE_LINE_CHARS);
+      if (long) issue(`code line longer than ${MAX_CODE_LINE_CHARS} characters: "${long}"`, p);
+    }
+    if ("callouts" in s && s.callouts.length > 3) issue("at most 3 callouts", p);
   });
+  if (countWords(sb.thumbnail_text) > 6) issue("thumbnail_text must be 2-4 words", ["thumbnail_text"]);
 });
+
+/** Hard ceiling on code line length; the renderer shrinks the font for anything up to this. */
+export const MAX_CODE_LINE_CHARS = 42;
+
+/**
+ * Word limits that would break the layout if exceeded. They are deliberately looser
+ * than the limits asked for in the field descriptions: the renderer shrinks text that
+ * is a little long, and only text that cannot fit at all costs a repair round-trip.
+ */
+export function textLimits(s: Scene): Array<[text: string, limit: number, field: string]> {
+  const out: Array<[string, number, string]> = [];
+  if ("heading" in s) out.push([s.heading, 12, "heading"]);
+  if ("callouts" in s) for (const c of s.callouts) out.push([c, 6, "callout"]);
+  switch (s.type) {
+    case "hook":
+      out.push([s.headline, 9, "headline"]);
+      if (s.subline) out.push([s.subline, 12, "subline"]);
+      break;
+    case "bullets":
+      for (const it of s.items) out.push([it.text, 11, "bullet"]);
+      break;
+    case "stat":
+      out.push([s.label, 12, "label"]);
+      break;
+    case "steps":
+      for (const st of s.steps) out.push([st.title, 8, "step title"]);
+      break;
+    case "icon_grid":
+      for (const it of s.items) out.push([it.label, 5, "grid label"]);
+      break;
+    case "comparison":
+      for (const side of [s.left, s.right]) {
+        out.push([side.title, 5, "comparison title"]);
+        for (const pt of side.points) out.push([pt, 10, "comparison point"]);
+      }
+      break;
+    case "quote":
+      out.push([s.text, 35, "quote"]);
+      break;
+    case "outro":
+      out.push([s.headline, 10, "headline"]);
+      out.push([s.cta, 6, "cta"]);
+      break;
+    default:
+      break;
+  }
+  return out;
+}
 export type Storyboard = z.infer<typeof StoryboardSchema>;
 
 export function countWords(text: string): number {

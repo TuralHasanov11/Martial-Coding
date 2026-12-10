@@ -110,7 +110,7 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
     }
 
     await copyFile(narration.wavPath, path.join(publicDir, "narration.wav"));
-    await writeSoundDesign(path.join(publicDir, "sfx.wav"), storyboard.scenes, timeline, { seed: v.video_id });
+    await writeSoundDesign(path.join(publicDir, "sfx.wav"), storyboard.scenes, timeline, { seed: v.video_id, narrationPath: narration.wavPath });
     const srtPath = path.join(outDir, "subtitles.srt");
     await mkdir(outDir, { recursive: true });
     await writeFile(srtPath, toSrt(timeline.words), "utf8");

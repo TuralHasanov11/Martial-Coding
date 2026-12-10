@@ -163,9 +163,26 @@ def align_words(script_words: list[str], heard: list[HeardWord], duration: float
     return fixed
 
 
+def collapse_letters(words: list[str]) -> list[str]:
+    """Joins runs of single letters ("c i c d" -> "cicd"): spelled-out acronyms are written spaced for the voice, Whisper writes them joined."""
+    out: list[str] = []
+    run = ""
+    for w in words:
+        if len(w) == 1 and w.isalpha():
+            run += w
+            continue
+        if run:
+            out.append(run)
+            run = ""
+        out.append(w)
+    if run:
+        out.append(run)
+    return out
+
+
 def similarity(script: str, heard: str) -> float:
-    a = [norm_word(w) for w in tokens(script)]
-    b = [norm_word(w) for w in tokens(heard)]
+    a = collapse_letters([norm_word(w) for w in tokens(script)])
+    b = collapse_letters([norm_word(w) for w in tokens(heard)])
     if not a:
         return 1.0
     return difflib.SequenceMatcher(a=a, b=b, autojunk=False).ratio()

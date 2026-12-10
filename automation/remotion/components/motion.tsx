@@ -101,19 +101,21 @@ export const GlassCard: React.FC<{
   style?: React.CSSProperties;
   tilt?: number;
   from?: "left" | "right" | "bottom";
-}> = ({ progress, palette, children, style, tilt = 18, from = "bottom" }) => {
+  /** 0..1 spotlight: accent border, glow and a slight lift while the narrator talks about this card. */
+  highlight?: number;
+}> = ({ progress, palette, children, style, tilt = 18, from = "bottom", highlight = 0 }) => {
   const dx = from === "left" ? -1 : from === "right" ? 1 : 0;
   const dy = from === "bottom" ? 1 : 0;
   return (
     <div
       style={{
-        background: "linear-gradient(160deg, rgba(255,255,255,0.10), rgba(255,255,255,0.03))",
-        border: "1.5px solid rgba(255,255,255,0.14)",
+        background: `linear-gradient(160deg, rgba(255,255,255,${0.1 + 0.06 * highlight}), rgba(255,255,255,0.03))`,
+        border: `${1.5 + highlight * 1.5}px solid ${highlight > 0.05 ? palette.primary : "rgba(255,255,255,0.14)"}`,
         borderRadius: 34,
-        boxShadow: `0 30px 80px rgba(0,0,0,0.45), 0 0 0 1px ${palette.primary}22, 0 0 60px ${palette.primary}${progress > 0.9 ? "22" : "00"}`,
+        boxShadow: `0 30px 80px rgba(0,0,0,0.45), 0 0 0 1px ${palette.primary}22, 0 0 ${60 + 40 * highlight}px ${highlight > 0.05 ? palette.glow : `${palette.primary}${progress > 0.9 ? "22" : "00"}`}`,
         backdropFilter: "blur(18px)",
         opacity: Math.min(1, progress * 1.5),
-        transform: `perspective(1400px) translate3d(${dx * (1 - progress) * 220}px, ${dy * (1 - progress) * 160}px, 0) rotateY(${dx * (1 - progress) * tilt}deg) rotateX(${dy * (1 - progress) * tilt}deg) scale(${0.85 + 0.15 * progress})`,
+        transform: `perspective(1400px) translate3d(${dx * (1 - progress) * 220}px, ${dy * (1 - progress) * 160}px, 0) rotateY(${dx * (1 - progress) * tilt}deg) rotateX(${dy * (1 - progress) * tilt}deg) scale(${(0.85 + 0.15 * progress) * (1 + 0.03 * highlight)})`,
         ...style,
       }}
     >
@@ -143,6 +145,40 @@ export const Kicker: React.FC<{ text: string; palette: Palette; progress: number
     {text}
   </div>
 );
+
+/** Pops in short context chips one by one at the planned frames. */
+export const Callouts: React.FC<{ texts: string[]; frames: number[]; palette: Palette }> = ({ texts, frames, palette }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  if (texts.length === 0) return null;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 20 }}>
+      {texts.map((t, i) => {
+        const p = spring({ frame: frame - (frames[i] ?? 0), fps, config: { damping: 11, stiffness: 180 } });
+        return (
+          <div
+            key={i}
+            style={{
+              padding: "16px 30px",
+              borderRadius: 999,
+              border: `2.5px solid ${palette.primary}`,
+              background: `${palette.primary}26`,
+              boxShadow: `0 0 ${30 * p}px ${palette.glow}`,
+              fontFamily: FONT,
+              fontWeight: 800,
+              fontSize: 40,
+              color: "#fff",
+              opacity: Math.min(1, p * 1.6),
+              transform: `scale(${0.6 + 0.4 * p}) translateY(${(1 - p) * 30}px)`,
+            }}
+          >
+            {t}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
 
 export function formatNumber(value: number, decimals: number): string {
   return value.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });

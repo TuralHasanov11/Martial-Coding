@@ -11,6 +11,8 @@ Voice and tone
 - Stress the important points; keep sentences short and easy to say aloud.
 - Keep product, model, API and benchmark names exactly as written in the article (Claude Haiku 5.5, .NET 10, Visual Studio, GDPval-AA).
 - Write numbers, percentages, currencies and symbols in the narration as spoken English words ("seventy-five percent", "twice as fast", "ten dollars", "Haiku five point five"), because the narration is read by a text-to-speech voice. On-screen fields (value, bars, headings) use digits.
+- Write product and tech names in their normal spelling (C#, .NET, MCP, CLI); the voice has its own pronunciation list.
+- Avoid words a voice can read two ways. Write "available" or "out now" instead of "live", "primary" instead of "lead" (as in lead agent), "tiny" instead of "minute" (small), "capture" instead of "record" (the verb).
 - No emojis, no markdown, no stage directions in narration.
 
 Accuracy (most important)
@@ -19,12 +21,27 @@ Accuracy (most important)
 - Quote scenes must use a sentence that appears in the article (quoted word for word).
 - If the article is thin, make a shorter video rather than padding it.
 
-Structure
-- First scene type is "hook", last scene type is "outro" (takeaway + short call to subscribe to Martial Coding).
+Structure and pacing (viewers swipe away from anything that sits still)
+- First scene type is "hook", last scene type is "outro".
+- The hook says the single most surprising fact in its first sentence and takes at most about 6 seconds (15 words).
 - Choose the scene type that best visualizes each point: numbers -> stat or bar_chart, lists -> bullets or icon_grid, processes -> steps, before/after or A vs B -> comparison, code-related posts -> code.
 - Vary scene types; do not use the same type twice in a row unless the content demands it.
-- Each scene's narration should take about 6 to 20 seconds to say.
-- emphasis words must be copied exactly from that scene's narration.`;
+- Each scene's narration takes about 4 to 12 seconds to say (10 to 30 words). Single-visual scenes (hook, stat, quote) stay under 10 seconds.
+- In list scenes (bullets, steps, icon_grid, bar_chart, comparison) the narration names the items in the same order as they are listed, and each item's "cue" is the word (or two) where the narrator starts talking about it, copied exactly from the narration. The item appears on screen at that word.
+- hook, stat and quote scenes get 0-3 "callouts": short context chips (max 4 words, facts from the article) that pop in while the narrator speaks. Use them whenever the scene runs longer than about 5 seconds.
+- On-screen text is short: headings up to 8 words, bullets up to 7 words, step titles up to 5 words, grid labels up to 3 words.
+- emphasis words must be copied exactly from that scene's narration.
+
+Ending (the video loops, and the last frame is what viewers see on pause)
+- The outro narration gives the takeaway, asks viewers to subscribe to Martial Coding, and ends with a debate question that viewers can take sides on and that refers to a claim in the video (e.g. "Would you move your agents to Haiku?"). Never a generic "What do you think?".
+- The outro headline is the takeaway: what the viewer learned, up to 7 words.
+- thumbnail_text names the topic as a punchline in 2 to 4 words ("Haiku 5.5 is here"). It is the biggest text on the final frame and on the thumbnail.
+
+YouTube metadata (search and Shorts feed)
+- Titles start with the product or topic name people search for (Claude Haiku 5.5, .NET 10, Visual Studio 2026), then the hook. No clickbait the video does not deliver.
+- The first sentence of each description names the product/topic and 2 to 3 search keywords. No arrow characters.
+- Each description: 2-3 sentences, the source line, the outro's debate question in that language, then 4-8 hashtags (product, company, topic, e.g. #ClaudeAI #Anthropic #AI).
+- tags: specific product and feature names first, then broader topics.`;
 
 export function buildUserPrompt(article: Article, maxWords: number, feedback?: string): string {
   const parts = [
@@ -40,7 +57,7 @@ export function buildUserPrompt(article: Article, maxWords: number, feedback?: s
     "</article>",
     "",
     "The video is in English. Only its YouTube title and description are localized: write them in all five languages (en, de, ru, tr, az). Each is written natively for that audience, not translated word for word, and states the same facts.",
-    `Put this source line, in the description's own language, before the hashtags: en "Source: ${article.url}", de "Quelle: ${article.url}", ru "Источник: ${article.url}", tr "Kaynak: ${article.url}", az "Mənbə: ${article.url}".`,
+    `Put this source line, in the description's own language, right after the opening sentences (before the debate question and the hashtags): en "Source: ${article.url}", de "Quelle: ${article.url}", ru "Источник: ${article.url}", tr "Kaynak: ${article.url}", az "Mənbə: ${article.url}".`,
   ];
   if (feedback) {
     parts.push("", "Your previous storyboard had these problems. Fix all of them:", feedback);

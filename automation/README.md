@@ -187,9 +187,18 @@ All settings are environment variables; see `.env.example` for the full list wit
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MAX_VIDEO_SECONDS` | 180 | Length limit for the whole video (30 to 180). 180 s is the YouTube Shorts maximum, so it can only be lowered. The script is rewritten shorter if the narration runs long, and a video over the limit is never uploaded |
+| `MAX_VIDEO_SECONDS` | 60 | Length limit for the whole video (30 to 180). Tight Shorts keep viewers, so the default is a minute; 180 s is the YouTube Shorts maximum. The script is rewritten shorter if the narration runs long, and a video over the limit is never uploaded |
 | `MAX_VIDEOS_PER_RUN` | 2 | Videos produced per hourly run |
 | `MAX_NEW_POSTS_PER_SOURCE` | 3 | Flood guard per source per run |
 | `VOICE_STYLE` | auto | Which of your 4 samples to use; `auto` picks per scene type |
 | `DRIVE_SHARE_PUBLIC_LINK` | true | Give each video "anyone with the link can view" so the links work from anywhere |
 | `CLAUDE_MODEL` | claude-opus-5-5 | Model that writes the storyboard |
+
+## Video craft rules (enforced in code)
+
+- **Items appear when they are named.** Every list item carries a `cue` (words from the narration); `remotion/timing.ts` plans the reveal at that word, and the sound effects use the same plan. A cue that is not found falls back to an even stagger, so it never costs a repair call.
+- **Something changes at least every 4.5 s.** Hook, stat and quote scenes get `callouts`; any remaining long stretch gets a "beat" (spotlight on the next item, or a pulse of the main visual).
+- **The last 2.2 s are a still.** The video ends on `FinalCard` (topic, icon, takeaway, call to action), the same image as `thumbnail.jpg`. Backgrounds freeze and captions hide.
+- **Text always fits.** `remotion/fit.ts` shrinks text to fit and never goes under a readable minimum; the storyboard schema caps word counts and code line length (42 characters).
+- **Pronunciation.** `src/tts/lexicon.ts` rewrites terms such as C#, .NET and MCP only in the text the voice reads; subtitles keep the real spelling.
+- **Effects stay under the voice.** `src/audio/loudness.ts` measures both stems and turns the effects down until their loudest moment is at least 12 dB below typical speech.

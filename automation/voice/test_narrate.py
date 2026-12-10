@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from narrate import HeardWord, Job, align_words, norm_word, similarity, split_sentences  # noqa: E402
+from narrate import HeardWord, Job, align_words, collapse_letters, norm_word, similarity, split_sentences  # noqa: E402
 
 
 class SplitSentences(unittest.TestCase):
@@ -70,6 +70,11 @@ class Align(unittest.TestCase):
 
 
 class Similarity(unittest.TestCase):
+    def test_spelled_out_acronyms_match_whisper_spelling(self):
+        self.assertEqual(collapse_letters(["the", "m", "c", "p", "server"]), ["the", "mcp", "server"])
+        self.assertAlmostEqual(similarity("Use the M C P server.", "Use the MCP server."), 1.0)
+        self.assertAlmostEqual(similarity("C sharp and dot net", "C sharp and dot net"), 1.0)
+
     def test_identical_and_different(self):
         self.assertAlmostEqual(similarity("Merhaba dünya", "merhaba, dünya!"), 1.0)
         self.assertLess(similarity("Merhaba dünya nasılsın", "bambaşka bir şey"), 0.3)

@@ -28,6 +28,7 @@ export const sampleStoryboard: Storyboard = {
       headline: "Claude Haiku 5.5 is here",
       subline: "The fastest small model",
       icon: "Zap",
+      callouts: [],
     },
     {
       type: "stat",
@@ -39,6 +40,7 @@ export const sampleStoryboard: Storyboard = {
       suffix: "%",
       label: "Cheaper than Haiku 4.5",
       icon: "Coins",
+      callouts: ["Per token", "Same speed tier"],
     },
     {
       type: "bullets",
@@ -46,9 +48,9 @@ export const sampleStoryboard: Storyboard = {
       emphasis: ["high-volume"],
       heading: "What is it good at?",
       items: [
-        { icon: "FileText", text: "Summaries and compression" },
-        { icon: "Database", text: "Database queries" },
-        { icon: "Globe", text: "Browser use" },
+        { icon: "FileText", text: "Summaries and compression", cue: "summaries" },
+        { icon: "Database", text: "Database queries", cue: "database" },
+        { icon: "Globe", text: "Browser use", cue: "browser" },
       ],
     },
     {
@@ -58,18 +60,18 @@ export const sampleStoryboard: Storyboard = {
       heading: "Terminal-Bench 4.0",
       unit: "%",
       bars: [
-        { label: "Haiku 5.5", value: 39.2, highlight: true },
-        { label: "GPT-6 Luna", value: 16.4, highlight: false },
-        { label: "Haiku 4.5", value: 0, highlight: false },
+        { label: "Haiku 5.5", value: 39.2, highlight: true, cue: "Haiku five" },
+        { label: "GPT-6 Luna", value: 16.4, highlight: false, cue: "GPT-6" },
+        { label: "Haiku 4.5", value: 0, highlight: false, cue: "Haiku four" },
       ],
       note: "Agentic coding",
     },
     {
       type: "outro",
-      narration: "Small, fast and cheap. Subscribe to Martial Coding for more.",
+      narration: "Small, fast and cheap. Subscribe to Martial Coding, and tell me: would you move your agents to Haiku?",
       emphasis: ["Subscribe"],
-      headline: "Small, fast, cheap",
-      cta: "Subscribe for more",
+      headline: "The new default small model",
+      cta: "Follow for more",
     },
   ],
 };

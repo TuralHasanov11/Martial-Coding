@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { sceneCues } from "../remotion/timing";
 import { sampleStoryboard } from "../remotion/sample";
 import { buildTimeline, srtTime, toCaptions, toSrt, wordKey } from "../src/captions/timeline";
-import { escapeHtml, formatVideoReady } from "../src/notify/telegram";
+import { formatAlert, formatVideoReady } from "../src/notify/telegram";
 import { type Scene, StoryboardSchema, totalNarrationWords } from "../src/storyboard/schema";
 import { pickReferences } from "../src/tts/narrator";
 
@@ -22,7 +21,7 @@ describe("buildTimeline", () => {
     expect(tl.scenes[1]!.startFrame).toBe(Math.round((1.5 + 0.35 - 0.15) * 30));
     const covered = tl.scenes.reduce((n, s) => n + s.durationFrames, 0);
     expect(covered).toBe(tl.totalFrames);
-    expect(tl.totalFrames).toBe(Math.ceil((0.35 + 3.2 + 1.6) * 30));
+    expect(tl.totalFrames).toBe(Math.ceil((0.35 + 3.2 + 2.5) * 30));
   });
 
   it("marks emphasis words case- and punctuation-insensitively", () => {
@@ -89,36 +88,42 @@ describe("pickReferences", () => {
   });
 });
 
-describe("sceneCues", () => {
-  it("adds a transition whoosh after the first scene and a pop per item", () => {
-    const [hook, , bullets] = sampleStoryboard.scenes;
-    expect(sceneCues(hook!, 0, 300).some((c) => c.kind === "whoosh")).toBe(false);
-    const cues = sceneCues(bullets!, 2, 300);
-    expect(cues[0]).toMatchObject({ kind: "whoosh", frame: -6 });
-    expect(cues.filter((c) => c.kind === "pop")).toHaveLength(3);
-  });
-  it("never schedules a cue past the end of the scene", () => {
-    for (const s of sampleStoryboard.scenes) for (const c of sceneCues(s, 1, 20)) expect(c.frame).toBeLessThan(20);
-  });
-});
-
 describe("telegram", () => {
-  it("escapes HTML and builds the direct and panel buttons", () => {
-    expect(escapeHtml("a < b & c > d")).toBe("a &lt; b &amp; c &gt; d");
-    const msg = formatVideoReady({
-      title: "Haiku <5.5>",
-      sourceName: "Claude Resources",
-      postUrl: "https://x.dev/p?a=1&b=2",
-      durationSec: 95.4,
-      viewUrl: "https://drive.google.com/file/d/ID/view",
-      downloadUrl: "https://drive.google.com/uc?export=download&id=ID",
-      folderUrl: "https://drive.google.com/drive/folders/F",
-      panelUrl: "https://drive.google.com/drive/folders/P",
-      sheetUrl: "https://docs.google.com/spreadsheets/d/S",
-    });
-    expect(msg.text).toContain("<b>Haiku &lt;5.5&gt;</b>");
+  const msg = formatVideoReady({
+    title: "Haiku <5.5>",
+    sourceName: "Claude Resources",
+    postUrl: "https://x.dev/p?a=1&b=2",
+    durationSec: 95.4,
+    viewUrl: "https://drive.google.com/file/d/ID/view",
+    downloadUrl: "https://drive.google.com/uc?export=download&id=ID",
+    folderUrl: "https://drive.google.com/drive/folders/F",
+    panelUrl: "https://drive.google.com/drive/folders/P",
+    sheetUrl: "https://docs.google.com/spreadsheets/d/S",
+  });
+  const span = (e: { offset: number; length: number }) => msg.text.slice(e.offset, e.offset + e.length);
+
+  it("keeps titles verbatim and formats them with entities instead of HTML", () => {
+    expect(msg.text).toContain("New video ready!");
+    expect(msg.text).toContain("Haiku <5.5>");
     expect(msg.text).toContain("1:35");
-    expect(msg.text).toContain('href="https://x.dev/p?a=1&amp;b=2"');
-    expect(msg.buttons.flat().map((b) => b.url)).toContain("https://drive.google.com/uc?export=download&id=ID");
+    expect(msg.entities.filter((e) => e.type === "bold").map(span)).toEqual(["New video ready!", "Haiku <5.5>"]);
+  });
+
+  it("links the post and Drive pages with unescaped URLs", () => {
+    const links = Object.fromEntries(msg.entities.filter((e) => e.type === "text_link").map((e) => [span(e), e.url]));
+    expect(links).toMatchObject({ post: "https://x.dev/p?a=1&b=2", Download: "https://drive.google.com/uc?export=download&id=ID", Sheet: "https://docs.google.com/spreadsheets/d/S" });
+  });
+
+  it("builds the direct and panel buttons", () => {
+    const buttons = msg.reply_markup!.inline_keyboard.flat();
+    expect(buttons.map((b) => b.text)).toEqual(["▶️ Watch", "⬇️ Download", "📁 Folder", "🗂 Panel"]);
+    expect(buttons.map((b) => "url" in b && b.url)).toContain("https://drive.google.com/uc?export=download&id=ID");
+  });
+
+  it("bolds the alert title and caps long details", () => {
+    const alert = formatAlert("Video <failed>", "x".repeat(5000));
+    expect(alert.text.startsWith("⚠️ Video <failed>\n\n")).toBe(true);
+    expect(alert.text.length).toBeLessThan(3600);
+    expect(alert.entities).toEqual([expect.objectContaining({ type: "bold", length: "Video <failed>".length })]);
   });
 });

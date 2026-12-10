@@ -56,7 +56,8 @@ export function wordKey(word: string): string {
 export function buildTimeline(input: TimelineInput): Timeline {
   const { sceneCount, sceneEmphasis, audioDuration, fps } = input;
   const leadIn = input.leadIn ?? 0.35;
-  const tail = input.tail ?? 1.6;
+  // The tail holds the still final frame (HOLD_SECONDS) plus a short breath after the last word.
+  const tail = input.tail ?? 2.5;
 
   const words: TimedWord[] = input.words.map((w) => {
     const emphasis = new Set((sceneEmphasis[w.scene] ?? []).map(wordKey).filter(Boolean));

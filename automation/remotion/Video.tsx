@@ -1,38 +1,124 @@
 import type React from "react";
-import { AbsoluteFill, Audio, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { useMemo } from "react";
+import { AbsoluteFill, Audio, Freeze, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { Background2D, Background3D } from "./components/Background3D";
 import { Captions } from "./components/Captions";
-import { IconTile, KineticText } from "./components/motion";
+import { IconTile } from "./components/motion";
 import type { VideoProps } from "./props";
 import { SceneView } from "./scenes/Scenes";
-import { FONT, PALETTES, SAFE } from "./theme";
-import { TRANSITION_FRAMES } from "./timing";
+import { FONT, PALETTES, type Palette, SAFE } from "./theme";
+import { fitFontSize } from "./fit";
+import { HOLD_ENTER_FRAMES, SFX_VOLUME, TRANSITION_FRAMES, holdFrames, planScenes } from "./timing";
 
 export const MartialShort: React.FC<VideoProps> = ({ storyboard, timeline, narrationFile, sfxFile, enable3d }) => {
+  const frame = useCurrentFrame();
   const palette = PALETTES[storyboard.accent];
   const starts = timeline.scenes.map((s) => s.startFrame);
+  const plans = useMemo(() => planScenes(storyboard.scenes, timeline), [storyboard, timeline]);
+  // The last HOLD_SECONDS are a still, thumbnail-grade frame: everything ambient freezes.
+  const holdStart = timeline.totalFrames - holdFrames(timeline.fps);
+  const holding = frame >= holdStart;
   return (
     <AbsoluteFill lang="en" style={{ background: `linear-gradient(180deg, ${palette.bgTop}, ${palette.bgBottom})`, overflow: "hidden" }}>
-      {enable3d ? <Background3D palette={palette} sceneStarts={starts} /> : <Background2D palette={palette} />}
-      <Vignette />
-      <GridFloor color={palette.primary} />
+      <Freeze frame={holdStart} active={holding}>
+        {enable3d ? <Background3D palette={palette} sceneStarts={starts} /> : <Background2D palette={palette} />}
+        <Vignette />
+        <GridFloor color={palette.primary} />
+      </Freeze>
       <ContentScrim />
       {storyboard.scenes.map((scene, i) => {
         const t = timeline.scenes[i];
-        if (!t) return null;
+        const plan = plans[i];
+        if (!t || !plan) return null;
+        const isLast = i === storyboard.scenes.length - 1;
         return (
-          <Sequence key={i} from={t.startFrame} durationInFrames={t.durationFrames + (i < storyboard.scenes.length - 1 ? TRANSITION_FRAMES : 0)} layout="none">
-            <SceneTransition duration={t.durationFrames} isLast={i === storyboard.scenes.length - 1}>
-              <SceneView scene={scene} palette={palette} duration={t.durationFrames} />
+          <Sequence key={i} from={t.startFrame} durationInFrames={isLast ? plan.visibleFrames + TRANSITION_FRAMES : t.durationFrames + TRANSITION_FRAMES} layout="none">
+            <SceneTransition duration={plan.visibleFrames} isLast={false}>
+              <SceneView scene={scene} palette={palette} plan={plan} />
             </SceneTransition>
           </Sequence>
         );
       })}
-      <Captions words={timeline.words} palette={palette} />
+      <Sequence from={holdStart} layout="none">
+        <FinalCard storyboard={storyboard} palette={palette} />
+      </Sequence>
+      {!holding && <Captions words={timeline.words} palette={palette} />}
       <BrandBug color={palette.primary} />
-      <ProgressBar color={palette.primary} total={timeline.totalFrames} />
+      <ProgressBar color={palette.primary} total={holdStart} />
       {narrationFile && <Audio src={staticFile(narrationFile)} startFrom={0} volume={1} />}
-      {sfxFile && <Audio src={staticFile(sfxFile)} volume={0.9} />}
+      {sfxFile && <Audio src={staticFile(sfxFile)} volume={SFX_VOLUME} />}
+    </AbsoluteFill>
+  );
+};
+
+/**
+ * The final frame, also used as the thumbnail. Shorts loop and pause on it, so on its
+ * own it names the topic (dominant text), shows a visual anchor (the hook icon), the
+ * outcome (outro takeaway), the brand, and a smaller call to action. It settles within
+ * HOLD_ENTER_FRAMES and then stays perfectly still.
+ */
+const FinalCard: React.FC<{ storyboard: VideoProps["storyboard"]; palette: Palette; settled?: boolean }> = ({ storyboard, palette, settled = false }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const p = settled ? 1 : Math.min(1, spring({ frame, fps, durationInFrames: HOLD_ENTER_FRAMES, config: { damping: 200 } }));
+  const hook = storyboard.scenes[0];
+  const outro = storyboard.scenes.at(-1);
+  const topic = storyboard.thumbnail_text.toLocaleUpperCase("en-US");
+  const width = SAFE.right - SAFE.left;
+  return (
+    <AbsoluteFill style={{ opacity: p }}>
+      <AbsoluteFill style={{ background: `radial-gradient(circle at 50% 38%, ${palette.primary}44, transparent 60%)` }} />
+      <div
+        style={{
+          position: "absolute",
+          left: SAFE.left,
+          right: 1080 - SAFE.right,
+          top: SAFE.top + 40,
+          height: 1040,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 48,
+          transform: `scale(${0.94 + 0.06 * p})`,
+        }}
+      >
+        {hook?.type === "hook" && <IconTile name={hook.icon} size={230} palette={palette} progress={1} />}
+        <div
+          style={{
+            fontFamily: FONT,
+            fontWeight: 900,
+            fontSize: fitFontSize(topic, { max: 150, min: 110, width, maxLines: 3, em: 0.64 }),
+            lineHeight: 1.0,
+            letterSpacing: -3,
+            textAlign: "center",
+            color: "#fff",
+            textShadow: `0 0 50px ${palette.glow}, 0 8px 30px rgba(0,0,0,0.6)`,
+          }}
+        >
+          {topic}
+        </div>
+        {outro?.type === "outro" && (
+          <div style={{ fontFamily: FONT, fontWeight: 700, fontSize: fitFontSize(outro.headline, { max: 54, min: 42, width, maxLines: 2, em: 0.55 }), color: palette.primary, textAlign: "center" }}>
+            {outro.headline}
+          </div>
+        )}
+        {outro?.type === "outro" && (
+          <div
+            style={{
+              padding: "20px 42px",
+              borderRadius: 999,
+              border: `3px solid ${palette.primary}`,
+              color: "#fff",
+              fontFamily: FONT,
+              fontWeight: 800,
+              fontSize: 44,
+            }}
+          >
+            {outro.cta}
+          </div>
+        )}
+      </div>
     </AbsoluteFill>
   );
 };
@@ -88,50 +174,47 @@ const GridFloor: React.FC<{ color: string }> = ({ color }) => {
   );
 };
 
+/** Channel mark, top-left: big enough (>= 40 px) that a screenshot of any frame traces back to the channel. */
 const BrandBug: React.FC<{ color: string }> = ({ color }) => (
   <div
     style={{
       position: "absolute",
-      top: 110,
+      top: 108,
       left: SAFE.left,
       display: "flex",
       alignItems: "center",
-      gap: 14,
+      gap: 16,
       fontFamily: FONT,
       fontWeight: 900,
-      fontSize: 30,
+      fontSize: 36,
       letterSpacing: 5,
-      color: "rgba(255,255,255,0.85)",
+      color: "rgba(255,255,255,0.9)",
     }}
   >
-    <div style={{ width: 16, height: 16, borderRadius: 8, background: color, boxShadow: `0 0 16px ${color}` }} />
+    <div style={{ width: 22, height: 22, borderRadius: 11, background: color, boxShadow: `0 0 18px ${color}` }} />
     MARTIAL CODING
   </div>
 );
 
+/** Fills up to the start of the final hold, then stays full (the final frame is a still). */
 const ProgressBar: React.FC<{ color: string; total: number }> = ({ color, total }) => {
   const frame = useCurrentFrame();
   return (
     <div style={{ position: "absolute", top: 84, left: SAFE.left, right: 1080 - SAFE.right, height: 6, borderRadius: 3, background: "rgba(255,255,255,0.12)" }}>
-      <div style={{ width: `${(frame / Math.max(1, total - 1)) * 100}%`, height: "100%", borderRadius: 3, background: color, boxShadow: `0 0 12px ${color}` }} />
+      <div style={{ width: `${Math.min(1, frame / Math.max(1, total - 1)) * 100}%`, height: "100%", borderRadius: 3, background: color, boxShadow: `0 0 12px ${color}` }} />
     </div>
   );
 };
 
-/** Poster frame used as the Drive thumbnail (and later the YouTube thumbnail). */
+/** Poster frame used as the Drive thumbnail (and later the YouTube thumbnail): the same still the video ends on. */
 export const Thumbnail: React.FC<VideoProps> = ({ storyboard }) => {
   const palette = PALETTES[storyboard.accent];
-  const hook = storyboard.scenes[0];
-  const { width } = useVideoConfig();
   return (
-    <AbsoluteFill style={{ background: `radial-gradient(circle at 50% 35%, ${palette.primary}55, ${palette.bgTop} 55%, ${palette.bgBottom})` }}>
+    <AbsoluteFill style={{ background: `linear-gradient(180deg, ${palette.bgTop}, ${palette.bgBottom})` }}>
       <Background2D palette={palette} />
       <Vignette />
       <GridFloor color={palette.primary} />
-      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", gap: 60, padding: 80, width }}>
-        {hook?.type === "hook" && <IconTile name={hook.icon} size={260} palette={palette} progress={1} />}
-        <KineticText text={storyboard.thumbnail_text.toLocaleUpperCase("en-US")} size={140} highlight={palette.primary} delay={-100} />
-      </AbsoluteFill>
+      <FinalCard storyboard={storyboard} palette={palette} settled />
       <BrandBug color={palette.primary} />
     </AbsoluteFill>
   );

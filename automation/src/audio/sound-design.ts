@@ -1,9 +1,11 @@
-import { writeFile } from "node:fs/promises";
-import { sceneCues } from "../../remotion/timing";
+import { readFile, writeFile } from "node:fs/promises";
+import { holdFrames, planScenes, SFX_VOLUME, sceneCues } from "../../remotion/timing";
 import type { Timeline } from "../captions/timeline";
 import type { Scene } from "../storyboard/schema";
+import { log } from "../util/log";
 import { addReverb, hashSeed, master, prng, SAMPLE_RATE, StereoBuffer, seconds } from "./dsp";
 import { ambience, impact, preRollSeconds, renderCue } from "./effects";
+import { balanceSfxUnderVoice, type DecodedWav, decodeWavMono, type SfxBalance, windowLevels } from "./loudness";
 import { encodeWav16 } from "./wav";
 
 export interface SoundDesignOptions {
@@ -12,6 +14,14 @@ export interface SoundDesignOptions {
   ambienceGain?: number;
   /** How much the ambience ducks while the narrator talks (0..1). */
   duck?: number;
+  /** The narration; when given, the whole stem is turned down if it gets too close to the voice. */
+  voice?: DecodedWav;
+}
+
+export interface SoundDesign {
+  wav: Buffer;
+  /** Set when the stem was balanced against the voice. */
+  balance: SfxBalance | null;
 }
 
 /**
@@ -20,7 +30,7 @@ export interface SoundDesignOptions {
  * impacts, risers and an outro chime, plus subtle hits on emphasis words.
  * Returns the WAV bytes (48 kHz stereo 16-bit).
  */
-export function designSound(scenes: Scene[], timeline: Timeline, opts: SoundDesignOptions): Buffer {
+export function designSound(scenes: Scene[], timeline: Timeline, opts: SoundDesignOptions): SoundDesign {
   const totalSeconds = timeline.totalFrames / timeline.fps;
   const buf = new StereoBuffer(seconds(totalSeconds));
   const rand = prng(hashSeed(opts.seed));
@@ -37,10 +47,12 @@ export function designSound(scenes: Scene[], timeline: Timeline, opts: SoundDesi
 
   // 2) Cues shared with the visuals (remotion/timing.ts).
   let variant = 0;
+  const plans = planScenes(scenes, timeline);
   scenes.forEach((scene, s) => {
     const timing = timeline.scenes[s];
-    if (!timing) return;
-    for (const cue of sceneCues(scene, s, timing.durationFrames)) {
+    const plan = plans[s];
+    if (!timing || !plan) return;
+    for (const cue of sceneCues(scene, s, plan)) {
       const at = (timing.startFrame + cue.frame) / timeline.fps - preRollSeconds[cue.kind];
       const pan = cue.kind === "pop" || cue.kind === "tick" ? ((variant % 3) - 1) * 0.35 : 0;
       buf.mix(renderCue(cue.kind, rand, variant++), seconds(at), cue.gain * 0.5, pan);
@@ -55,9 +67,25 @@ export function designSound(scenes: Scene[], timeline: Timeline, opts: SoundDesi
     buf.mix(impact(rand, 0.6), seconds(w.start), 0.16);
   }
 
+  // 4) The final still frame lands with a whoosh and a soft low hit.
+  const holdAt = (timeline.totalFrames - holdFrames(timeline.fps)) / timeline.fps;
+  buf.mix(renderCue("whoosh", rand, variant++), seconds(holdAt - 6 / timeline.fps - preRollSeconds.whoosh), 0.3);
+  buf.mix(impact(rand, 0.5), seconds(holdAt), 0.25);
+
   addReverb(buf, 0.16);
   master(buf, -3);
-  return encodeWav16(buf, SAMPLE_RATE);
+
+  // 5) Never let the effects compete with the voice.
+  let balance: SfxBalance | null = null;
+  if (opts.voice) {
+    const mono = new Float32Array(buf.length);
+    for (let i = 0; i < buf.length; i++) mono[i] = (buf.left[i]! + buf.right[i]!) / 2;
+    balance = balanceSfxUnderVoice(windowLevels(opts.voice.samples, opts.voice.sampleRate), windowLevels(mono, SAMPLE_RATE), SFX_VOLUME);
+    if (balance.gain < 1) {
+      for (const ch of [buf.left, buf.right]) for (let i = 0; i < ch.length; i++) ch[i] = ch[i]! * balance.gain;
+    }
+  }
+  return { wav: encodeWav16(buf, SAMPLE_RATE), balance };
 }
 
 /** 1 = no speech, (1 - duck) = speaking; smoothed with 80 ms attack / 350 ms release. */
@@ -80,6 +108,16 @@ export function speechEnvelope(timeline: Timeline, length: number, duck: number)
   return out;
 }
 
-export async function writeSoundDesign(path: string, scenes: Scene[], timeline: Timeline, opts: SoundDesignOptions): Promise<void> {
-  await writeFile(path, designSound(scenes, timeline, opts));
+export async function writeSoundDesign(path: string, scenes: Scene[], timeline: Timeline, opts: SoundDesignOptions & { narrationPath?: string }): Promise<SfxBalance | null> {
+  const voice = opts.narrationPath ? decodeWavMono(await readFile(opts.narrationPath)) : undefined;
+  const { wav, balance } = designSound(scenes, timeline, { ...opts, voice });
+  if (balance) {
+    log.info("Sound design balanced under the voice", {
+      voiceDb: balance.voiceDb.toFixed(1),
+      sfxDb: balance.sfxDb.toFixed(1),
+      gainDb: (20 * Math.log10(balance.gain)).toFixed(1),
+    });
+  }
+  await writeFile(path, wav);
+  return balance;
 }
