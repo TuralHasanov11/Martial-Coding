@@ -1,0 +1,5 @@
+# Tural's voice samples: never publish (anyone could clone the voice from them)
+docs/my-voices/
+
+# Local secrets
+.env

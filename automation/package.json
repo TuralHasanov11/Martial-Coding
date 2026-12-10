@@ -1,0 +1,54 @@
+{
+  "name": "martial-coding-automation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Turns new tech blog posts into English 9:16 motion-graphics Shorts (titles and descriptions in 5 languages) for the Martial Coding YouTube channel.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "run": "tsx src/cli.ts run",
+    "poll": "tsx src/cli.ts poll",
+    "produce": "tsx src/cli.ts produce",
+    "preview": "tsx src/cli.ts preview",
+    "init-sheet": "tsx src/cli.ts init-sheet",
+    "google:auth": "tsx scripts/google-auth.ts",
+    "studio": "remotion studio remotion/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "voice:upload": "tsx scripts/voice-upload.ts",
+    "test:py": "python -m unittest discover -s voice -p \"test_*.py\"",
+    "pending": "tsx src/cli.ts pending"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@mozilla/readability": "^0.6.0",
+    "@react-three/fiber": "^9.8.2",
+    "@remotion/bundler": "4.0.549",
+    "@remotion/captions": "4.0.549",
+    "@remotion/cli": "4.0.549",
+    "@remotion/renderer": "4.0.549",
+    "@remotion/three": "4.0.549",
+    "fast-xml-parser": "^5.12.1",
+    "googleapis": "^191.0.0",
+    "jsdom": "^31.0.1",
+    "lucide-react": "^1.89.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "4.0.549",
+    "three": "^0.187.0",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,8 @@
+# Code-based narration in Tural's cloned voice.
+# Install CPU PyTorch first on machines without an NVIDIA GPU (much smaller download):
+#   pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+# Python 3.10-3.12 is recommended (chatterbox-tts pins numpy<2 below Python 3.13).
+chatterbox-tts==0.1.7
+faster-whisper==1.2.1
+soundfile>=0.12
+pyloudnorm>=0.1.1
