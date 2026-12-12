@@ -19,7 +19,7 @@ export const RESOURCE_COLUMNS = [
   "url", // Listing page or feed URL
   "type", // auto | rss | html  (empty = auto)
   "feed_url", // Optional explicit RSS/Atom URL (auto-discovered when empty)
-  "link_pattern", // Optional regex for html sources, matched against the link path
+  "link_pattern", // Optional regex for html and rss sources, matched against the link path
   "notes", // Free text for Tural
   "last_checked_at", // Filled by the bot
   "last_status", // Filled by the bot: ok / error message
@@ -114,9 +114,11 @@ export const DEFAULT_RESOURCES: Array<Partial<ResourceRow>> = [
   {
     enabled: "TRUE",
     name: "VS Code Blog",
-    url: "https://devblogs.microsoft.com/vscode-blog/",
+    url: "https://code.visualstudio.com/blogs",
     type: "rss",
-    feed_url: "https://devblogs.microsoft.com/vscode-blog/feed/",
+    feed_url: "https://code.visualstudio.com/feed.xml",
+    link_pattern: "^/blogs/",
+    notes: "The feed also lists release notes; link_pattern keeps only blog posts",
   },
   {
     enabled: "TRUE",

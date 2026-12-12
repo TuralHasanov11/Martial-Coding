@@ -18,7 +18,7 @@ job.json:
   {
     "language": "en",
     "scenes": [{"text": "..."}, ...],
-    "voice": "af_heart", "speed": 1.0,
+    "voice": "am_michael", "speed": 1.0,
     "sample_rate": 48000,
     "sentence_pause": 0.16, "scene_pause": 0.42,
     "whisper_model": "small",
@@ -201,7 +201,7 @@ def similarity(script: str, heard: str) -> float:
 class Job:
     language: str
     scenes: list[dict]
-    voice: str = "af_heart"
+    voice: str = "am_michael"
     speed: float = 1.0
     sample_rate: int = 48000
     sentence_pause: float = 0.16

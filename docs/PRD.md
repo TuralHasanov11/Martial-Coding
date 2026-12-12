@@ -117,7 +117,7 @@ IDs are stable: refer to them in commits, issues and ADRs (for example "R-41").
 | --- | --- | --- | --- |
 | R-01 | Sources are managed in the Sheet's Resources tab, without code changes | ✅ Done | [ADR-0001](adr/0001-google-sheet-as-the-database.md) |
 | R-02 | Read RSS/Atom feeds; fall back to links on the HTML page when a site has no feed (`type = auto`) | ✅ Done | `src/sources/` |
-| R-03 | Optional `link_pattern` regex for HTML pages with many non-post links | ✅ Done | |
+| R-03 | Optional `link_pattern` regex for HTML pages and feeds with many non-post links | ✅ Done | |
 | R-04 | Never make the same post twice (Seen tab, normalized URLs) | ✅ Done | |
 | R-05 | First scan of a source only marks existing posts as seen | ✅ Done | [ADR-0008](adr/0008-seed-new-sources-and-flood-guard.md) |
 | R-06 | Flood guard: at most `MAX_NEW_POSTS_PER_SOURCE` (3) new posts per source per run, with a Telegram warning | ✅ Done | ADR-0008 |

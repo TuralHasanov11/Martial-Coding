@@ -13,7 +13,7 @@ and several GB of models, was slow on the CPU of Tural's PC, and was installed i
 ## Decision
 
 `automation/voice/narrate.py` speaks with Kokoro-82M (Apache 2.0) through `kokoro-onnx`, using one built-in voice
-(`KOKORO_VOICE`, default `af_heart`). faster-whisper still times every word and checks each sentence. Kokoro reads
+(`KOKORO_VOICE`, default `am_michael`). faster-whisper still times every word and checks each sentence. Kokoro reads
 the same text the same way every time, so a sentence that fails the check is repeated slightly slower.
 
 `npm run voice:setup` creates `automation/.venv`, installs the pinned packages there and downloads the models to

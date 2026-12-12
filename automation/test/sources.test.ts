@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseFeed } from "../src/sources/feed";
 import { extractPostLinks } from "../src/sources/html";
+import { scanSource } from "../src/sources/scan";
 import { normalizeUrl, slugFromUrl, slugify } from "../src/sources/url";
 
 describe("normalizeUrl", () => {
@@ -52,6 +53,27 @@ describe("parseFeed", () => {
   });
   it("returns nothing for an empty or foreign document", () => {
     expect(parseFeed("<html><body>hi</body></html>", "https://x.dev")).toEqual([]);
+  });
+});
+
+describe("scanSource", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const atom = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">
+    <entry><title>1.151 (Insiders)</title><link href="https://code.visualstudio.com/updates/v1_151"/><updated>2026-12-15T17:00:00Z</updated></entry>
+    <entry><title>Sweeper</title><link href="https://code.visualstudio.com/blogs/2026/12/10/vscode-sweeper"/><updated>2026-12-10T00:00:00Z</updated></entry>
+  </feed>`;
+  const source = { name: "VS Code Blog", url: "https://code.visualstudio.com/blogs", type: "rss" as const, feedUrl: "https://code.visualstudio.com/feed.xml" };
+  const stubFeed = () => vi.stubGlobal("fetch", vi.fn(async () => new Response(atom, { headers: { "content-type": "application/xml" } })));
+
+  it("applies link_pattern to feed posts", async () => {
+    stubFeed();
+    const scan = await scanSource({ ...source, linkPattern: /^\/blogs\//i }, "test");
+    expect(scan.posts.map((p) => p.url)).toEqual(["https://code.visualstudio.com/blogs/2026/12/10/vscode-sweeper"]);
+  });
+  it("keeps every feed post without a link_pattern", async () => {
+    stubFeed();
+    expect((await scanSource({ ...source, linkPattern: null }, "test")).posts).toHaveLength(2);
   });
 });
 

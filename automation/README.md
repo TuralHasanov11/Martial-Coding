@@ -51,7 +51,7 @@ npm run render (background)
 To add a source, add a row in **Resources** with `enabled` = TRUE, a `name` and the `url`. Leave `type` as
 `auto`: the pipeline uses the site's RSS feed when it has one, otherwise it reads links from the page. Use
 `link_pattern` (a regular expression on the link path, such as `^/resources/[^/]+/[^/]+/?$`) only if the page
-has many links that are not posts.
+or feed has many links that are not posts.
 
 ## One-time setup
 
@@ -208,7 +208,7 @@ All settings are environment variables; see `.env.example` for the full list wit
 | `MAX_VIDEO_SECONDS` | 60 | Length limit for the whole video (30 to 180). Tight Shorts keep viewers, so the default is a minute; 180 s is the YouTube Shorts maximum. The script is rewritten shorter if the narration runs long, and a video over the limit is never uploaded |
 | `MAX_VIDEOS_PER_RUN` | 3 | Videos rendered per run (the Claude task also writes at most 3 storyboards a day) |
 | `MAX_NEW_POSTS_PER_SOURCE` | 3 | Flood guard per source per run |
-| `KOKORO_VOICE` | af_heart | Which built-in Kokoro voice speaks, e.g. `am_michael`, `bf_emma`, `bm_george` |
+| `KOKORO_VOICE` | am_michael | Which built-in Kokoro voice speaks, e.g. `af_heart`, `bf_emma`, `bm_george` |
 | `TTS_SPEED` | 1 | Speaking speed, 0.5 to 2 |
 | `DRIVE_SHARE_PUBLIC_LINK` | true | Give each video "anyone with the link can view" so the links work from anywhere |
 

@@ -42,7 +42,7 @@ const EnvSchema = z.object({
 
   // Narration, generated locally with Kokoro (voice/narrate.py)
   /** A built-in English Kokoro voice: af_/am_ (American) or bf_/bm_ (British). */
-  KOKORO_VOICE: z.string().default("af_heart"),
+  KOKORO_VOICE: z.string().default("am_michael"),
   TTS_SPEED: z.coerce.number().min(0.5).max(2).default(1),
   /** Defaults to the project's own virtual environment, created by `npm run voice:setup`. */
   PYTHON_BIN: z.string().default(VENV_PYTHON),
