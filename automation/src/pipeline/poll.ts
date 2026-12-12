@@ -6,14 +6,15 @@ import { normalizeUrl, slugFromUrl } from "../sources/url";
 import { errorMessage, log } from "../util/log";
 import { formatLocalIso, localDate } from "../util/time";
 import { PIPELINE_VERSION } from "../google/sheet-schema";
-import { wordBudget } from "./produce";
+import { collectApprovals, enqueueStoryboardJob, requestApprovals } from "./approve";
 import type { PipelineContext } from "./context";
 
 export interface SourceOutcome {
   name: string;
   status: "seeded" | "ok" | "error" | "disabled";
   found: number;
-  queued: number;
+  /** New posts waiting for approval. */
+  newPosts: number;
   skippedFlood: number;
   error?: string;
 }
@@ -37,12 +38,13 @@ export function makeVideoId(postUrl: string, date: Date): string {
 }
 
 /**
- * Hourly job, part 1: read the Resources tab, scan each enabled source and queue
- * videos for posts that were never seen. A source's first scan only marks its
+ * Part 1 of a run: collect approvals, scan each enabled source in the Resources tab and ask for
+ * approval of posts that were never seen. A source's first scan only marks its
  * current posts as seen (no videos), so adding a site never floods the channel.
  */
 export async function pollSources(ctx: PipelineContext): Promise<SourceOutcome[]> {
   await Promise.all([ctx.resources.ensure(), ctx.seen.ensure(), ctx.videos.ensure()]);
+  await collectApprovals(ctx);
   const [resources, seenRows, videoRows] = await Promise.all([ctx.resources.readAll(), ctx.seen.readAll(), ctx.videos.readAll()]);
   // A post counts as seen if it is in the Seen tab OR already has a Videos row.
   const seen = new Set(
@@ -56,7 +58,7 @@ export async function pollSources(ctx: PipelineContext): Promise<SourceOutcome[]
     if (!data.url.trim()) continue;
     const name = data.name.trim() || data.url;
     if (!parseBool(data.enabled, true)) {
-      outcomes.push({ name, status: "disabled", found: 0, queued: 0, skippedFlood: 0 });
+      outcomes.push({ name, status: "disabled", found: 0, newPosts: 0, skippedFlood: 0 });
       continue;
     }
     const checkedAt = formatLocalIso(ctx.now());
@@ -68,16 +70,17 @@ export async function pollSources(ctx: PipelineContext): Promise<SourceOutcome[]
         last_status:
           outcome.status === "seeded"
             ? `ok: first run, ${outcome.found} existing posts marked as seen`
-            : `ok: ${outcome.found} posts on page, ${outcome.queued} new${outcome.skippedFlood ? `, ${outcome.skippedFlood} skipped (too many at once)` : ""}`,
+            : `ok: ${outcome.found} posts on page, ${outcome.newPosts} new${outcome.skippedFlood ? `, ${outcome.skippedFlood} skipped (too many at once)` : ""}`,
         ...(outcome.status === "seeded" ? { seeded_at: checkedAt } : {}),
       });
     } catch (err) {
       const message = errorMessage(err);
       log.error("Source failed", { source: name, error: message });
-      outcomes.push({ name, status: "error", found: 0, queued: 0, skippedFlood: 0, error: message });
+      outcomes.push({ name, status: "error", found: 0, newPosts: 0, skippedFlood: 0, error: message });
       await ctx.resources.update(rowNumber, { last_checked_at: checkedAt, last_status: `error: ${message}`.slice(0, 500) });
     }
   }
+  await requestApprovals(ctx);
   return outcomes;
 }
 
@@ -95,13 +98,13 @@ async function pollOne(ctx: PipelineContext, row: ResourceRow, seen: Set<string>
   for (const post of plan.toMarkOnly) {
     seenRows.push({ post_url: post.url, source_name: source.name, post_title: post.title, first_seen_at: stamp, seeded: plan.mode === "seed" ? "TRUE" : "FALSE" });
   }
-  // Oldest first, so the queue (and the channel) follows publication order.
+  // Oldest first, so the questions (and the channel) follow publication order.
   for (const post of [...plan.toQueue].reverse()) {
     const videoId = makeVideoId(post.url, now);
     seenRows.push({ post_url: post.url, source_name: source.name, post_title: post.title, first_seen_at: stamp, seeded: "FALSE", video_id: videoId });
     videoRows.push({
       video_id: videoId,
-      status: "awaiting_storyboard",
+      status: "awaiting_approval",
       source_name: source.name,
       source_url: source.url,
       post_url: post.url,
@@ -118,22 +121,21 @@ async function pollOne(ctx: PipelineContext, row: ResourceRow, seen: Set<string>
   // Videos first: if the Seen write then fails, the next run still treats the post as
   // seen (pollSources also reads Videos), so nothing is lost and nothing is doubled.
   await ctx.videos.append(videoRows);
-  for (const r of videoRows) await enqueueStoryboardJob(ctx, r.video_id!, r.post_url!, r.post_title ?? "", source.name, stamp);
   await ctx.seen.append(seenRows);
   for (const r of seenRows) seen.add(r.post_url!);
 
   if (plan.mode === "incremental" && plan.toMarkOnly.length > 0 && ctx.telegram) {
     await ctx.telegram.alert(
       `${source.name}: ${plan.toMarkOnly.length + plan.toQueue.length} new posts at once`,
-      `Only the newest ${plan.toQueue.length} were queued; the rest were marked as seen. If the site changed its layout, check the Resources row.`,
+      `Only the newest ${plan.toQueue.length} will be sent for your approval; the rest were marked as seen. If the site changed its layout, check the Resources row.`,
     );
   }
-  log.info("Source scanned", { source: source.name, kind: scan.kind, found: scan.posts.length, mode: plan.mode, queued: plan.toQueue.length });
+  log.info("Source scanned", { source: source.name, kind: scan.kind, found: scan.posts.length, mode: plan.mode, newPosts: plan.toQueue.length });
   return {
     name: source.name,
     status: plan.mode === "seed" ? "seeded" : "ok",
     found: scan.posts.length,
-    queued: plan.toQueue.length,
+    newPosts: plan.toQueue.length,
     skippedFlood: plan.mode === "incremental" ? plan.toMarkOnly.length : 0,
   };
 }
@@ -159,16 +161,4 @@ export async function queueVideo(ctx: PipelineContext, url: string, sourceName =
   await enqueueStoryboardJob(ctx, videoId, postUrl, "", sourceName, stamp);
   await ctx.seen.append([{ post_url: postUrl, source_name: sourceName, post_title: "", first_seen_at: stamp, seeded: "FALSE", video_id: videoId }]);
   return videoId;
-}
-
-/** Hands a new post to the daily Claude scheduled task (metadata only, never the article text). */
-async function enqueueStoryboardJob(ctx: PipelineContext, videoId: string, postUrl: string, title: string, sourceName: string, stamp: string): Promise<void> {
-  await ctx.queue.enqueue({
-    video_id: videoId,
-    post_url: postUrl,
-    post_title: title,
-    source_name: sourceName,
-    max_words: wordBudget(ctx.config.MAX_VIDEO_SECONDS),
-    queued_at: stamp,
-  });
 }

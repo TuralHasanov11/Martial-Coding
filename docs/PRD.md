@@ -39,7 +39,7 @@ manual work, with an AI voice, cheaply enough to run every hour for free or clos
 
 | Measure | Target | Status |
 | --- | --- | --- |
-| Time from post published to video ready | Within about a day (one Claude run a day, render right after) | ✅ Met by design |
+| Time from post published to video ready | Within about a day of approval (two Claude runs a day, render right after) | ✅ Met by design |
 | Manual steps per video | Upload to YouTube only (zero once [R-40](#youtube-publishing) is built) | 🚧 |
 | Running cost | No paid services: Claude runs on the Pro plan; storage, compute, voice and notifications free | ✅ |
 | Factual errors per video | Zero facts that are not in the source article | ✅ Enforced in the prompt and schema; checked by Tural before posting |
@@ -72,14 +72,15 @@ flowchart LR
         VID[Videos tab<br/>one row per video]
     end
 
-    RES --> POLL[Poll sources<br/>RSS or HTML, daily]
+    RES --> POLL[Poll sources<br/>RSS or HTML, twice daily]
     POLL --> SEEN
     POLL -->|new post| VID
-    VID -->|queued| PROD
+    VID -->|Telegram: approve or skip| OK{Approved?}
+    OK -->|yes, queued| PROD
 
     subgraph PROD["Produce one video"]
         direction TB
-        P1[Fetch article] --> P2[Claude desktop task writes storyboard<br/>+ 5-language metadata, daily]
+        P1[Fetch article] --> P2[Claude desktop task writes storyboard<br/>+ 5-language metadata]
         P2 --> P3[Kokoro narration<br/>+ Whisper timing]
         P3 --> P4[Sound design in code]
         P4 --> P5[Remotion render<br/>1080x1920 MP4 + thumbnail + SRT]
@@ -121,6 +122,7 @@ IDs are stable: refer to them in commits, issues and ADRs (for example "R-41").
 | R-04 | Never make the same post twice (Seen tab, normalized URLs) | ✅ Done | |
 | R-05 | First scan of a source only marks existing posts as seen | ✅ Done | [ADR-0008](adr/0008-seed-new-sources-and-flood-guard.md) |
 | R-06 | Flood guard: at most `MAX_NEW_POSTS_PER_SOURCE` (3) new posts per source per run, with a Telegram warning | ✅ Done | ADR-0008 |
+| R-19 | Every new post is approved or skipped in Telegram before it is queued; one reminder after 2 days | ✅ Done | [ADR-0016](adr/0016-approve-articles-in-telegram.md) |
 | R-07 | One failing source does not stop the others; its error is written to `last_status` | ✅ Done | |
 | R-08 | Four default sources (Claude Resources, .NET, VS Code, Visual Studio blogs) | ✅ Done | |
 | R-09 | Add Microsoft Foundry and Agent Framework sources | 💡 Proposed | Named in the business overview, not in the default list yet |
@@ -275,7 +277,7 @@ caption track, write `youtube_url` and status `published`.
 | Cost | No paid services: free tiers, local compute, and Claude on the existing Pro plan |
 | Privacy | Voice samples, tokens and private Drive links never appear in the public repository or its logs |
 | Reliability | Every step can be retried; uploads are idempotent; an interrupted render is picked up again on the next run |
-| Runtime | One Claude run a day; the render runs detached afterwards, at most 3 videos a day; the PC must be awake and the Claude app open |
+| Runtime | Two Claude runs a day; the render runs detached afterwards, at most 3 videos per run; the PC must be awake and the Claude app open |
 | Accuracy | No invented facts; a human checks each video before it goes public until R-43 decides otherwise |
 | Portability | Same code runs on GitHub Actions, Windows and any Linux server, configured only by environment |
 

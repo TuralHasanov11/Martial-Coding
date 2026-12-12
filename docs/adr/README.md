@@ -27,3 +27,4 @@ and the result of a real trade-off.
 | [0013](0013-drive-file-scope-and-app-owned-folders.md) | `drive.file` scope; the app creates its own Drive folders | ✅ accepted | R-38, R-56 |
 | [0014](0014-storyboards-by-claude-desktop-scheduled-task.md) | A daily Claude desktop scheduled task runs the pipeline and writes storyboards | ✅ accepted | R-11 to R-16, R-51 |
 | [0015](0015-kokoro-narration-in-a-project-venv.md) | Narration with Kokoro, in a project virtual environment | ✅ accepted | R-20 to R-24 |
+| [0016](0016-approve-articles-in-telegram.md) | Articles are approved in Telegram before they are queued | ✅ accepted | R-19 |

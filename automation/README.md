@@ -8,18 +8,21 @@ Turns new posts from tech blogs into English, vertical (9:16) YouTube Shorts of 
 - burned-in subtitles plus an `.srt` file
 - YouTube title and description in English, German, Russian, Turkish and Azerbaijani
 
-Once a day a scheduled task in the Claude desktop app checks the sources in the Sheet's **Resources** tab, writes
-storyboards for new posts and starts the render, which makes the videos, uploads them to
+Twice a day a scheduled task in the Claude desktop app checks the sources in the Sheet's **Resources** tab, asks you in
+Telegram which new posts to make, writes storyboards for the approved ones and starts the render, which makes the videos, uploads them to
 the app's own **Videos** folder in Google Drive, records them in the Sheet's **Videos** tab and sends a Telegram message
 with direct and panel links.
 
 ## How it works
 
 ```
-Claude desktop scheduled task, once a day (storyboard/scheduled-task.md)
+Claude desktop scheduled task, twice a day (storyboard/scheduled-task.md)
   (it runs only `node task.mjs poll | article <id> | check <id> | render-start`)
-  1. poll                    Resources tab ──► Seen tab + Videos row "awaiting_storyboard"
-                                               + storyboard-queue/queue/<video_id>.json
+  1. poll                    your Telegram answers ──► approved: "awaiting_storyboard"
+                                                           + storyboard-queue/queue/<video_id>.json
+                                                       skipped: no video
+                             Resources tab ──► Seen tab + Videos row "awaiting_approval"
+                                               + Telegram message with Approve / Skip
   2. for each queued post:   article ──► Claude writes storyboards/<video_id>.json
                              (English narration + 5-language metadata), check until OK
   3. render-start            starts the render in the background, then the task ends
@@ -34,11 +37,15 @@ npm run render (background)
 
 - **First scan of a source only marks its posts as seen.** No videos are made for posts that existed before.
   This also applies to any source you add to the Resources tab later.
-- If a page redesign makes many posts look new, at most `MAX_NEW_POSTS_PER_SOURCE` (3) are queued and you get a
+- **No video without your approval.** Answers take effect at the next run. An unanswered post is never made; you get
+  one reminder after 2 days. Telegram keeps taps for 24 hours, so if the PC was off longer, tap again on the reminder
+  or type `approved` or `skipped` in the post's `status` cell in the Videos tab.
+  `npm run produce -- <url>` counts as approval.
+- If a page redesign makes many posts look new, at most `MAX_NEW_POSTS_PER_SOURCE` (3) are sent for approval and you get a
   Telegram warning; the rest are marked as seen.
 - A failed or interrupted render is tried again on every run until the video exists; its storyboard is kept. From the
   third failure on (`MAX_ATTEMPTS`) you get a Telegram alert each time, and the video goes to the back of the line.
-- There is no Claude API key and no API bill: Claude's work runs on your Pro plan, one task run a day.
+- There is no Claude API key and no API bill: Claude's work runs on your Pro plan, two task runs a day.
 
 ## The Sheet
 
@@ -85,7 +92,7 @@ you make by hand would not work. See `docs/adr/0013-drive-file-scope-and-app-own
 
 ### 2. Claude (scheduled task)
 
-No API key. Create the daily task in the Claude desktop app by following
+No API key. Create the two daily tasks in the Claude desktop app by following
 [`storyboard/scheduled-task.md`](storyboard/scheduled-task.md). The writing rules Claude follows are in
 [`storyboard/INSTRUCTIONS.md`](storyboard/INSTRUCTIONS.md); after changing the storyboard schema in code, run
 `npm run storyboard:schema` (a test fails until you do).
@@ -121,7 +128,7 @@ npm run produce -- https://www.anthropic.com/claude-haiku-5-5   # queues it; ren
 
 ## Running it
 
-The Claude desktop scheduled task is the only scheduler (see step 2 and ADR-0014). It runs once a day while the
+The Claude desktop scheduled task is the only scheduler (see step 2 and ADR-0014). It runs twice a day while the
 PC is awake and the Claude app is open; a missed run gets one catch-up when the app is open again. The render
 log is `automation/logs/render-YYYY-MM-DD.log`. On a desktop with a GPU, set `RENDER_GL=angle` in `.env`.
 
@@ -206,7 +213,7 @@ All settings are environment variables; see `.env.example` for the full list wit
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `MAX_VIDEO_SECONDS` | 60 | Length limit for the whole video (30 to 180). Tight Shorts keep viewers, so the default is a minute; 180 s is the YouTube Shorts maximum. The script is rewritten shorter if the narration runs long, and a video over the limit is never uploaded |
-| `MAX_VIDEOS_PER_RUN` | 3 | Videos rendered per run (the Claude task also writes at most 3 storyboards a day) |
+| `MAX_VIDEOS_PER_RUN` | 3 | Videos rendered per run (the Claude task also writes at most 3 storyboards per run) |
 | `MAX_NEW_POSTS_PER_SOURCE` | 3 | Flood guard per source per run |
 | `KOKORO_VOICE` | am_michael | Which built-in Kokoro voice speaks, e.g. `af_heart`, `bf_emma`, `bm_george` |
 | `TTS_SPEED` | 1 | Speaking speed, 0.5 to 2 |

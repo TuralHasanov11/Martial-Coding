@@ -3,7 +3,7 @@
  * Martial Coding automation CLI.
  *
  *   run                  Poll sources, then render videos whose storyboards are ready (manual use).
- *   poll                 Scan sources and queue new posts for the Claude scheduled task.
+ *   poll                 Collect approvals, queue approved posts, scan sources and ask about new posts.
  *   render               Render videos whose storyboards are ready (MAX_VIDEOS_PER_RUN, one render at a time).
  *   render-start         Start `render` as a detached background process and return at once.
  *   produce <url|id>     Queue (if needed) and render one video now, once its storyboard exists.
@@ -24,6 +24,7 @@ import path from "node:path";
 import { type Capability, loadConfig } from "./config";
 import { DEFAULT_RESOURCES } from "./google/sheet-schema";
 import { createContext, type PipelineContext } from "./pipeline/context";
+import { approveRow } from "./pipeline/approve";
 import { pollSources, queueVideo } from "./pipeline/poll";
 import { abandonStuckJobs, manualRetryPatch, pendingRows, produceVideo } from "./pipeline/produce";
 import { lockIsActive, readLock, withRenderLock } from "./pipeline/render-lock";
@@ -84,7 +85,7 @@ async function runAll(ctx: PipelineContext): Promise<number> {
   try {
     const outcomes = await pollSources(ctx);
     failures += outcomes.filter((o) => o.status === "error").length;
-    log.info("Poll finished", { sources: outcomes.length, queued: outcomes.reduce((n, o) => n + o.queued, 0) });
+    log.info("Poll finished", { sources: outcomes.length, newPosts: outcomes.reduce((n, o) => n + o.newPosts, 0) });
   } catch (err) {
     failures++;
     log.error("Polling failed", { error: errorMessage(err) });
@@ -151,6 +152,8 @@ async function produceOne(ctx: PipelineContext, target: string | undefined): Pro
     log.info("Already produced", { videoId });
     return 0;
   }
+  // Asking for a video by hand is the approval.
+  await approveRow(ctx, row);
   const retry = manualRetryPatch(row.data);
   if (retry) {
     await ctx.videos.update(row.rowNumber, retry);

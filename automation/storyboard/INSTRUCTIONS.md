@@ -15,7 +15,8 @@ Run every command exactly as written here, from that folder.
 
 ## Process
 
-1. Run `node ../task.mjs poll`. It finds new blog posts and adds one file per post to `queue/`.
+1. Run `node ../task.mjs poll`. It adds one file to `queue/` for each post Tural approved, finds new blog
+   posts and asks Tural in Telegram whether to make them. New posts are not in `queue/` until a later run; that is normal.
    If it fails, still continue with step 2 (earlier posts may be waiting).
 2. List the files in `queue/`. A job is waiting when there is no `storyboards/<video_id>.json` for it. Take the
    waiting jobs oldest `queued_at` first, **at most 3**. If none are waiting, go to step 4.
@@ -26,12 +27,12 @@ Run every command exactly as written here, from that folder.
       and every rule in "Writing rules" below. No markdown fences, no comments.
    4. If the job has `feedback`, your previous storyboard for it had these problems: fix all of them.
    5. Run `node ../task.mjs check <video_id>`. If it prints anything but `OK`, rewrite the file to fix exactly
-      the problems it lists and run it again. If it says it gave up for today, move on to the next job: the
-      problems are saved and come back as `feedback` tomorrow.
+      the problems it lists and run it again. If it says it gave up, move on to the next job: the
+      problems are saved and come back as `feedback` on the next run.
 4. Always run `node ../task.mjs render-start`, also when step 2 found nothing: it renders every video that has a
    storyboard but is not finished yet, including ones whose render failed earlier. It starts in the background,
    prints which videos it will render and returns at once. Repeat that list in your summary. Then stop: you are
-   done for today.
+   done for this run.
 
 ## Job rules
 

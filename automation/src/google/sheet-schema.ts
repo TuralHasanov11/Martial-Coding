@@ -74,6 +74,8 @@ export const VIDEO_COLUMNS = [
   "created_at",
   "updated_at",
   "pipeline_version",
+  "approval_asked_at", // When Telegram asked whether to make this video
+  "approval_reminded_at",
 ] as const;
 
 export type ResourceColumn = (typeof RESOURCE_COLUMNS)[number];
@@ -84,8 +86,8 @@ export type ResourceRow = Record<ResourceColumn, string>;
 export type SeenRow = Record<SeenColumn, string>;
 export type VideoRow = Record<VideoColumn, string>;
 
-/** awaiting_storyboard: waiting for the daily Claude task; needs_rewrite: sent back with feedback. */
-export const VIDEO_STATUS = ["awaiting_storyboard", "needs_rewrite", "rendering", "ready", "failed"] as const;
+/** awaiting_approval: asked in Telegram; approved: queued by the next poll; skipped: no video; awaiting_storyboard: waiting for the daily Claude task; needs_rewrite: sent back with feedback. */
+export const VIDEO_STATUS = ["awaiting_approval", "approved", "skipped", "awaiting_storyboard", "needs_rewrite", "rendering", "ready", "failed"] as const;
 export type VideoStatus = (typeof VIDEO_STATUS)[number];
 
 export const PIPELINE_VERSION = "2.0.0";

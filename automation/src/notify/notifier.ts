@@ -5,6 +5,14 @@ export interface Notifier {
 
 
 
+export interface ApprovalRequest {
+  videoId: string;
+  title: string;
+  sourceName: string;
+  postUrl: string;
+  reminder: boolean;
+}
+
 export interface VideoReadyMessage {
   title: string;
   sourceName: string;
