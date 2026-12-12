@@ -19,14 +19,14 @@
 import "./util/env";
 import { spawn } from "node:child_process";
 import { openSync } from "node:fs";
-import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Capability, loadConfig } from "./config";
 import { DEFAULT_RESOURCES } from "./google/sheet-schema";
 import { createContext, type PipelineContext } from "./pipeline/context";
 import { pollSources, queueVideo } from "./pipeline/poll";
 import { abandonStuckJobs, manualRetryPatch, pendingRows, produceVideo } from "./pipeline/produce";
-import { lockIsActive, lockMtime } from "./pipeline/render-lock";
+import { lockIsActive, readLock, withRenderLock } from "./pipeline/render-lock";
 import { localDate } from "./util/time";
 import { articleAsText, fetchArticle } from "./article/extract";
 import { renderFrames, renderVideo } from "./render/render";
@@ -96,28 +96,22 @@ const RENDER_LOCK = path.resolve("logs", "render.lock");
 
 /** Renders every video whose storyboard is ready; refuses while another render holds the lock. */
 async function renderPending(ctx: PipelineContext): Promise<number> {
-  if (lockIsActive(await lockMtime(RENDER_LOCK), ctx.now())) {
-    log.info("A render is already running; nothing started");
-    return 0;
-  }
-  await mkdir(path.dirname(RENDER_LOCK), { recursive: true });
-  await writeFile(RENDER_LOCK, String(process.pid));
-  let failures = 0;
-  try {
+  const failures = await withRenderLock(RENDER_LOCK, ctx.now(), async () => {
+    let failed = 0;
     await abandonStuckJobs(ctx);
-    const pending = pendingRows(await ctx.videos.readAll(), ctx.config.MAX_ATTEMPTS, ctx.now(), hasStoryboard(ctx)).slice(0, ctx.config.MAX_VIDEOS_PER_RUN);
+    const pending = pendingRows(await ctx.videos.readAll(), ctx.config.MAX_ATTEMPTS, hasStoryboard(ctx)).slice(0, ctx.config.MAX_VIDEOS_PER_RUN);
     for (const row of pending) {
       try {
         await produceVideo(ctx, row);
       } catch {
-        failures++; // already recorded in the Sheet (and alerted on the final attempt)
+        failed++; // already recorded in the Sheet (and alerted from the last attempt on)
       }
     }
-    log.info("Render finished", { videos: pending.length, failures });
-  } finally {
-    await rm(RENDER_LOCK, { force: true });
-  }
-  return failures > 0 ? 2 : 0;
+    log.info("Render finished", { videos: pending.length, failures: failed });
+    return failed;
+  });
+  if (failures === null) log.info("A render is already running; nothing started");
+  return failures ? 2 : 0;
 }
 
 /**
@@ -125,7 +119,7 @@ async function renderPending(ctx: PipelineContext): Promise<number> {
  * task's command returns at once and its usage does not grow with render time.
  */
 async function renderStart(): Promise<number> {
-  if (lockIsActive(await lockMtime(RENDER_LOCK), new Date())) {
+  if (lockIsActive(await readLock(RENDER_LOCK), new Date())) {
     console.log("A render is already running.");
     return 0;
   }
@@ -140,6 +134,9 @@ async function renderStart(): Promise<number> {
   });
   child.unref();
   console.log(`Render started (process ${child.pid}); log: ${logFile}`);
+  // Failed renders keep their storyboard, so they are listed (and tried again) here too.
+  const ready = await new StoryboardQueue(loadConfig(process.env, []).STORYBOARD_QUEUE_DIR).ready();
+  console.log(ready.length > 0 ? `Videos to render, including earlier failures: ${ready.join(", ")}` : "No videos to render.");
   return 0;
 }
 
@@ -164,13 +161,17 @@ async function produceOne(ctx: PipelineContext, target: string | undefined): Pro
     console.log("Queued; waiting for the daily Claude task to write its storyboard.");
     return 0;
   }
-  await produceVideo(ctx, row);
+  const done = await withRenderLock(RENDER_LOCK, ctx.now(), async () => {
+    await produceVideo(ctx, row);
+    return true;
+  });
+  if (!done) console.log("Another render is running; this video is rendered on the next run.");
   return 0;
 }
 
 async function printPending(ctx: PipelineContext): Promise<number> {
   await ctx.videos.ensure();
-  const count = pendingRows(await ctx.videos.readAll(), ctx.config.MAX_ATTEMPTS, ctx.now(), hasStoryboard(ctx)).length;
+  const count = pendingRows(await ctx.videos.readAll(), ctx.config.MAX_ATTEMPTS, hasStoryboard(ctx)).length;
   console.log(`pending=${count}`);
   if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `pending=${count}\n`);
   return 0;

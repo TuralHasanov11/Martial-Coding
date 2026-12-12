@@ -21,7 +21,7 @@ describe("produceVideo with the storyboard queue", () => {
     queue = new StoryboardQueue(path.join(root, "q"));
     update = vi.fn(async () => {});
     ctx = {
-      config: loadConfig({ VOICE_SAMPLES_DIR: root, WORK_DIR: path.join(root, "work"), MAX_ATTEMPTS: "3" }, []),
+      config: loadConfig({ WORK_DIR: path.join(root, "work"), MAX_ATTEMPTS: "3" }, []),
       videos: { update, readAll: async () => [] },
       queue,
       telegram: null,

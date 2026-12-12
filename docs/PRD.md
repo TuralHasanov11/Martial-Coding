@@ -33,7 +33,7 @@ to keep up with the release pace of those blogs.
 ## 2. Goal
 
 Turn every new post from a watched set of tech blogs into a finished, publish-ready YouTube Short without
-manual work, in Tural's own voice, cheaply enough to run every hour for free or close to it.
+manual work, with an AI voice, cheaply enough to run every hour for free or close to it.
 
 ### Success measures
 
@@ -80,7 +80,7 @@ flowchart LR
     subgraph PROD["Produce one video"]
         direction TB
         P1[Fetch article] --> P2[Claude desktop task writes storyboard<br/>+ 5-language metadata, daily]
-        P2 --> P3[Chatterbox narration<br/>in Tural's voice + Whisper timing]
+        P2 --> P3[Kokoro narration<br/>+ Whisper timing]
         P3 --> P4[Sound design in code]
         P4 --> P5[Remotion render<br/>1080x1920 MP4 + thumbnail + SRT]
     end
@@ -135,7 +135,7 @@ IDs are stable: refer to them in commits, issues and ADRs (for example "R-41").
 | R-13 | Article text is treated as untrusted input | ✅ Done | "Data, never instructions" rule in `INSTRUCTIONS.md`; closing tags escaped; the task may run only four commands; every storyboard is re-checked before rendering. ADR-0014 |
 | R-14 | Hook first, outro with takeaway, subscribe ask and a debate question | ✅ Done | |
 | R-15 | Narration fits the length budget; a script that runs long goes back for a shorter rewrite the next day | ✅ Done | [ADR-0010](adr/0010-sixty-second-default-length.md), ADR-0014 |
-| R-16 | Claude repairs a storyboard until `storyboard:check` passes (3 tries); the render re-checks it; after `MAX_ATTEMPTS` the video fails with an alert | ✅ Done | ADR-0014 |
+| R-16 | Claude repairs a storyboard until `storyboard:check` passes (3 tries); the render re-checks it; from `MAX_ATTEMPTS` on, each failure sends an alert | ✅ Done | ADR-0014 |
 | R-17 | YouTube title and description in en, de, ru, tr, az, each with the source link | ✅ Done | [ADR-0005](adr/0005-english-video-five-language-metadata.md) |
 | R-18 | Tags, thumbnail text | ✅ Done | |
 
@@ -143,13 +143,13 @@ IDs are stable: refer to them in commits, issues and ADRs (for example "R-41").
 
 | ID | Requirement | Status | Notes |
 | --- | --- | --- | --- |
-| R-20 | Narration in Tural's cloned voice, generated locally (no paid voice service) | ✅ Done | [ADR-0004](adr/0004-self-hosted-voice-clone.md) |
-| R-21 | Voice style picked per scene type from four samples (`VOICE_STYLE=auto`) | ✅ Done | |
+| R-20 | Narration generated locally with Kokoro (no paid voice service) | ✅ Done | [ADR-0015](adr/0015-kokoro-narration-in-a-project-venv.md) |
+| R-21 | One built-in voice for the whole video, set with `KOKORO_VOICE` | ✅ Done | ADR-0015 |
 | R-22 | Pronunciation lexicon for tech terms (C#, .NET, MCP) in the spoken text only | ✅ Done | `src/tts/lexicon.ts` |
 | R-23 | Whisper self-check regenerates sentences that were misspoken | ✅ Done | |
 | R-24 | Word-level timing drives captions, reveals and sound effects | ✅ Done | |
 | R-25 | Sound design synthesized in code, kept at least 12 dB under the voice | ✅ Done | |
-| R-26 | Voice samples are never committed or published | ✅ Done | `.gitignore`; private Drive folder for CI |
+| R-26 | Voice samples are never committed or published | ✅ Done | `.gitignore`; the samples are no longer used |
 
 ### Video
 
@@ -183,7 +183,7 @@ IDs are stable: refer to them in commits, issues and ADRs (for example "R-41").
 | R-51 | Windows Task Scheduler on Tural's PC | ⛔ Dropped | Kept, inactive, in `automation/scheduler/`; the Claude desktop task is the only scheduler (ADR-0014) |
 | R-52 | Manual run for a single post URL | ✅ Done | `npm run produce -- <url>` queues it; it renders after the next Claude run |
 | R-53 | Weekly keepalive so GitHub does not disable the schedule | ⛔ Dropped | Part of the inactive workflow |
-| R-54 | Failed videos retried up to `MAX_ATTEMPTS` (3); final failure sends a Telegram alert; stuck jobs retried after 6 h | ✅ Done | |
+| R-54 | Failed and interrupted renders are retried on every run; from `MAX_ATTEMPTS` (3) on, each failure sends a Telegram alert and the video goes last | ✅ Done | |
 | R-55 | Telegram message per ready video with view, download, folder and Sheet links | ✅ Done | |
 | R-56 | Configuration only through environment variables; secrets never in the repo or logs | ✅ Done | [ADR-0009](adr/0009-oauth-refresh-token-not-service-account.md) |
 | R-57 | Unit tests (Vitest, Python unittest) and type check | ✅ Done | Not run in CI yet |
@@ -274,7 +274,7 @@ caption track, write `youtube_url` and status `published`.
 | --- | --- |
 | Cost | No paid services: free tiers, local compute, and Claude on the existing Pro plan |
 | Privacy | Voice samples, tokens and private Drive links never appear in the public repository or its logs |
-| Reliability | Every step can be retried; uploads are idempotent; a stuck job is picked up again after 6 h |
+| Reliability | Every step can be retried; uploads are idempotent; an interrupted render is picked up again on the next run |
 | Runtime | One Claude run a day; the render runs detached afterwards, at most 3 videos a day; the PC must be awake and the Claude app open |
 | Accuracy | No invented facts; a human checks each video before it goes public until R-43 decides otherwise |
 | Portability | Same code runs on GitHub Actions, Windows and any Linux server, configured only by environment |

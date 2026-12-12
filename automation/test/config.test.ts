@@ -17,7 +17,7 @@ describe("MAX_VIDEO_SECONDS", () => {
 describe("Claude", () => {
   it("needs no Claude API key: storyboards come from the Claude desktop scheduled task", () => {
     const config = loadConfig(
-      { GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b", GOOGLE_REFRESH_TOKEN: "c", TELEGRAM_BOT_TOKEN: "d", TELEGRAM_CHAT_ID: "e" },
+      { GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b", GOOGLE_REFRESH_TOKEN: "c", SPREADSHEET_ID: "s", TELEGRAM_BOT_TOKEN: "d", TELEGRAM_CHAT_ID: "e" },
       ["google", "telegram"],
     );
     expect("ANTHROPIC_API_KEY" in config).toBe(false);

@@ -17,7 +17,7 @@
 
 ## How it sounds
 - Casual and explanatory.
-- Narration is AI-generated, voiced by an AI voice based on a sample of Tural's own voice.
+- Narration is AI-generated, voiced by a built-in voice of the open Kokoro model.
 - The tone is stronger on important points and hooks ("betonen").
 
 ## What has already worked

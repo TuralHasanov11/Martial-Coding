@@ -6,8 +6,8 @@ starts the render. This page is everything needed to create that task. See ADR-0
 ## Before you start
 
 - Claude Desktop 1.1.5368 or later, signed in with your Pro account.
-- `automation/.env` filled in (Google and Telegram), `npm ci` run in `automation/`, Python voice stack and
-  ffmpeg installed (see the README's one-time setup).
+- `automation/.env` filled in (Google and Telegram), `npm ci` run in `automation/`, the voice set up with
+  `npm run voice:setup` and ffmpeg installed (see the README's one-time setup).
 - Create the working folder once (PowerShell, in the repository): `mkdir automation\storyboard-queue`.
 
 ## Create the task

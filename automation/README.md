@@ -4,7 +4,7 @@ Turns new posts from tech blogs into English, vertical (9:16) YouTube Shorts of 
 
 - 3D motion graphics (animated text, icons, shapes, charts) rendered with Remotion and three.js
 - sound design synthesized in code (transitions, accents, ambience with ducking under the voice)
-- narration in Tural's own voice, generated in code with Chatterbox (no paid voice service)
+- narration with Kokoro, a free AI voice model that runs on your PC (no account, no paid voice service)
 - burned-in subtitles plus an `.srt` file
 - YouTube title and description in English, German, Russian, Turkish and Azerbaijani
 
@@ -26,7 +26,7 @@ Claude desktop scheduled task, once a day (storyboard/scheduled-task.md)
 
 npm run render (background)
   1. check the storyboard again (invalid or too long ──► back to the queue with feedback, "needs_rewrite")
-  2. Chatterbox speaks it in Tural's voice; Whisper times every word
+  2. Kokoro speaks it; Whisper times every word
   3. sound design (DSP) synced to the same scene timing as the visuals
   4. Remotion renders 1080x1920 MP4 + thumbnail
   5. upload to Drive, fill the Videos row, Telegram message
@@ -36,8 +36,8 @@ npm run render (background)
   This also applies to any source you add to the Resources tab later.
 - If a page redesign makes many posts look new, at most `MAX_NEW_POSTS_PER_SOURCE` (3) are queued and you get a
   Telegram warning; the rest are marked as seen.
-- A failed or rewritten video is retried on the next runs, up to `MAX_ATTEMPTS` (3). The last failure sends a
-  Telegram alert.
+- A failed or interrupted render is tried again on every run until the video exists; its storyboard is kept. From the
+  third failure on (`MAX_ATTEMPTS`) you get a Telegram alert each time, and the video goes to the back of the line.
 - There is no Claude API key and no API bill: Claude's work runs on your Pro plan, one task run a day.
 
 ## The Sheet
@@ -90,23 +90,19 @@ No API key. Create the daily task in the Claude desktop app by following
 [`storyboard/INSTRUCTIONS.md`](storyboard/INSTRUCTIONS.md); after changing the storyboard schema in code, run
 `npm run storyboard:schema` (a test fails until you do).
 
-### 3. Your voice
-
-The samples in `docs/my-voices/` are your voice. They are listed in `.gitignore` and must never be committed,
-because the repository is public and anyone could clone your voice from them.
-
-- Local runs read them directly (`VOICE_SAMPLES_DIR=../docs/my-voices`).
-- For a cloud runner (the inactive GitHub Actions option), run `npm run voice:upload` once. It copies them to a private "Voice samples" folder that it creates in
-  your Drive and prints `VOICE_SAMPLES_DRIVE_FOLDER_ID`.
-
-Python voice stack for local runs (CPU; skip the first line if you have an NVIDIA GPU and want CUDA PyTorch):
+### 3. Voice
 
 ```bash
-pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
-pip install -r voice/requirements.txt
+npm run voice:setup
 ```
 
-The first run downloads the Chatterbox and Whisper models from Hugging Face.
+This creates a Python virtual environment in `automation/.venv`, installs the voice packages into it and downloads
+the Kokoro and Whisper models (about 800 MB) to `automation/voice/models`. Nothing goes into your global Python.
+Renders then work offline from these files. During setup, Hugging Face may print a warning about
+"unauthenticated requests" while Whisper downloads; it is harmless and no account is needed.
+
+Pick a voice with `KOKORO_VOICE` in `.env`. Kokoro has built-in voices only; it cannot clone yours. The old samples
+in `docs/my-voices/` are no longer used, but must still never be committed: the repository is public.
 
 ### 4. Telegram
 
@@ -145,7 +141,6 @@ Add these in **GitHub → repository → Settings → Secrets and variables → 
 | `GOOGLE_CLIENT_ID` | from step 1 |
 | `GOOGLE_CLIENT_SECRET` | from step 1 |
 | `GOOGLE_REFRESH_TOKEN` | from step 1 |
-| `VOICE_SAMPLES_DRIVE_FOLDER_ID` | from `npm run voice:upload` |
 | `TELEGRAM_BOT_TOKEN` | from step 4 |
 | `TELEGRAM_CHAT_ID` | from step 4 |
 
@@ -159,7 +154,7 @@ What the workflow does:
   activity. A weekly job re-enables the workflow. If GitHub ever switches it off anyway, re-enable it in the
   Actions tab.
 
-Speech generation runs on CPU on GitHub's runners, so a video takes much longer there than on a PC with a GPU.
+Rendering runs on CPU on GitHub's runners, so a video takes longer there than on a PC with a GPU.
 The models are cached between runs.
 
 **Public logs:** anyone can read the logs of a public repository. GitHub hides the secrets above, and the code
@@ -167,8 +162,7 @@ never prints tokens or private Drive links. Don't add `echo` steps that print en
 
 ### Option B: Windows Task Scheduler (not in use, kept for later)
 
-Runs on your PC every hour, also when you are signed out, but only while the PC is on. Uses `automation\.env`
-and reads your voice samples from `docs\my-voices` directly.
+Runs on your PC every hour, also when you are signed out, but only while the PC is on. Uses `automation\.env`.
 
 From PowerShell opened with **Run as administrator**, in the repository folder:
 
@@ -202,7 +196,7 @@ Never run two schedulers at the same time against the same Sheet.
 | `npm run preview [seconds]` | Silent sample render, no API calls |
 | `npm run studio` | Open Remotion Studio with the sample storyboard |
 | `npm run google:auth` | Get the Google refresh token |
-| `npm run voice:upload` | Copy your voice samples to a private Drive folder |
+| `npm run voice:setup` | Create `automation/.venv`, install the voice packages into it and download the models |
 | `npm test` / `npm run test:py` / `npm run typecheck` | Tests and type check |
 
 ## Settings
@@ -214,7 +208,8 @@ All settings are environment variables; see `.env.example` for the full list wit
 | `MAX_VIDEO_SECONDS` | 60 | Length limit for the whole video (30 to 180). Tight Shorts keep viewers, so the default is a minute; 180 s is the YouTube Shorts maximum. The script is rewritten shorter if the narration runs long, and a video over the limit is never uploaded |
 | `MAX_VIDEOS_PER_RUN` | 3 | Videos rendered per run (the Claude task also writes at most 3 storyboards a day) |
 | `MAX_NEW_POSTS_PER_SOURCE` | 3 | Flood guard per source per run |
-| `VOICE_STYLE` | auto | Which of your 4 samples to use; `auto` picks per scene type |
+| `KOKORO_VOICE` | af_heart | Which built-in Kokoro voice speaks, e.g. `am_michael`, `bf_emma`, `bm_george` |
+| `TTS_SPEED` | 1 | Speaking speed, 0.5 to 2 |
 | `DRIVE_SHARE_PUBLIC_LINK` | true | Give each video "anyone with the link can view" so the links work from anywhere |
 
 ## Video craft rules (enforced in code)

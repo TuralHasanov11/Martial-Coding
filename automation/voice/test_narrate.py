@@ -1,13 +1,15 @@
-"""Unit tests for the pure parts of narrate.py (no PyTorch needed)."""
+"""Unit tests for the pure parts of narrate.py (no voice packages needed)."""
 import json
 import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from narrate import HeardWord, Job, align_words, collapse_letters, norm_word, similarity, split_sentences  # noqa: E402
+import narrate  # noqa: E402
+from narrate import HeardWord, Job, align_words, collapse_letters, norm_word, retry_speed, similarity, split_sentences  # noqa: E402
 
 
 class SplitSentences(unittest.TestCase):
@@ -83,10 +85,30 @@ class Similarity(unittest.TestCase):
 class JobLoading(unittest.TestCase):
     def test_validates_scenes(self):
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
-            json.dump({"language": "en", "scenes": [{"text": "x", "reference": ""}]}, f)
+            json.dump({"language": "en", "scenes": [{"text": " "}]}, f)
         with self.assertRaises(ValueError):
             Job.load(f.name)
         os.unlink(f.name)
+
+
+class Retry(unittest.TestCase):
+    def test_each_retry_is_slower_because_kokoro_is_deterministic(self):
+        speeds = [retry_speed(1.0, attempt) for attempt in (1, 2, 3)]
+        self.assertEqual(speeds[0], 1.0)
+        self.assertEqual(speeds, sorted(speeds, reverse=True))
+        self.assertEqual(len(set(speeds)), 3)
+
+
+class ModelDownload(unittest.TestCase):
+    def test_damaged_download_is_rejected_and_not_kept(self):
+        def fake(_url, target):
+            with open(target, "wb") as f:
+                f.write(b"not the model")
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(narrate.urllib.request, "urlretrieve", fake):
+            with self.assertRaisesRegex(RuntimeError, "checksum"):
+                narrate.ensure_model(narrate.KOKORO_MODEL, d)
+            self.assertEqual(os.listdir(d), [])
 
 
 if __name__ == "__main__":

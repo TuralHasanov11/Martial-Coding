@@ -2,8 +2,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { sampleStoryboard } from "../remotion/sample";
 import { buildTimeline, srtTime, toCaptions, toSrt, wordKey } from "../src/captions/timeline";
 import { formatAlert, type FormattedMessage, TelegramNotifier } from "../src/notify/telegram";
-import { type Scene, StoryboardSchema, totalNarrationWords } from "../src/storyboard/schema";
-import { pickReferences } from "../src/tts/narrator";
+import { StoryboardSchema, totalNarrationWords } from "../src/storyboard/schema";
 
 // Replace only the network client: the notifier's private formatting runs for real,
 // and the tests read the message it would have sent.
@@ -74,27 +73,6 @@ describe("storyboard schema", () => {
   it("rejects an empty localized title", () => {
     const bad = { ...sampleStoryboard, metadata: { ...sampleStoryboard.metadata, az: { title: " ", description: "x" } } };
     expect(StoryboardSchema.safeParse(bad).error!.issues.map((i) => i.message)).toContain("empty az title");
-  });
-});
-
-describe("pickReferences", () => {
-  const samples = ["/v/voice-conversational.mp3", "/v/voice-informational.mp3", "/v/voice-narration.mp3", "/v/voice-persuasive.mp3"];
-  const scenes = sampleStoryboard.scenes as Scene[];
-
-  it("matches the delivery style to the scene type", () => {
-    expect(pickReferences(scenes, samples, "auto").map((p) => p.split("/").pop())).toEqual([
-      "voice-persuasive.mp3",
-      "voice-informational.mp3",
-      "voice-conversational.mp3",
-      "voice-informational.mp3",
-      "voice-persuasive.mp3",
-    ]);
-  });
-
-  it("falls back to the narration sample and supports a fixed style", () => {
-    expect(new Set(pickReferences(scenes, ["/v/voice-narration.mp3", "/v/other.mp3"], "auto"))).toEqual(new Set(["/v/voice-narration.mp3"]));
-    expect(new Set(pickReferences(scenes, samples, "narration"))).toEqual(new Set(["/v/voice-narration.mp3"]));
-    expect(() => pickReferences(scenes, samples, "whisper")).toThrow(/matches none/);
   });
 });
 

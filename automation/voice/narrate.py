@@ -1,45 +1,49 @@
 #!/usr/bin/env python3
 """
-Martial Coding narrator: speaks English narration in Tural's own voice, fully in code.
+Martial Coding narrator: speaks the English narration with Kokoro, fully in code.
 
-* Voice cloning: Chatterbox Multilingual (Resemble AI, MIT licence) conditions on a
-  short reference clip of Tural (docs/my-voices/*.mp3) and speaks the text in English.
+* Voice: Kokoro-82M (Apache 2.0) through kokoro-onnx (MIT), with one of its built-in
+  voices. It runs locally on the CPU: no account, no API key, no PyTorch.
 * Timing: every sentence is generated separately, silence-trimmed and joined with
   fixed pauses, so sentence boundaries are known exactly. Word times inside a
   sentence come from faster-whisper (MIT) word timestamps, aligned back onto the
   script's own words; when Whisper is unavailable they are spread by length.
-* Self-check: if Whisper hears something too different from the script (a TTS
-  hallucination or a cut-off), the sentence is regenerated with another seed.
+* Self-check: if Whisper hears something too different from the script, the sentence
+  is spoken again a little slower (Kokoro always reads the same text the same way).
 
-Usage:  python narrate.py --job job.json --out narration.wav --timings timings.json
+Usage:  python narrate.py --setup                (once: downloads the models)
+        python narrate.py --job job.json --out narration.wav --timings timings.json
 
 job.json:
   {
     "language": "en",
-    "scenes": [{"text": "...", "reference": "/abs/voice-persuasive.mp3"}, ...],
+    "scenes": [{"text": "..."}, ...],
+    "voice": "af_heart", "speed": 1.0,
     "sample_rate": 48000,
     "sentence_pause": 0.16, "scene_pause": 0.42,
-    "exaggeration": 0.55, "cfg_weight": 0.4, "temperature": 0.8,
-    "seed": 1234, "device": "auto", "whisper_model": "small",
+    "whisper_model": "small",
     "min_similarity": 0.72, "max_retries": 2
   }
 
 timings.json:
-  {"duration": 93.1, "engine": "...", "words": [{"scene": 0, "text": "Merhaba", "start": 0.0, "end": 0.42}, ...],
+  {"duration": 93.1, "engine": "...", "words": [{"scene": 0, "text": "Hello", "start": 0.0, "end": 0.42}, ...],
    "sentences": [{"scene": 0, "text": "...", "start": 0.0, "end": 2.1, "similarity": 0.93, "attempts": 1}]}
 
 The pure helpers (sentence splitting, word alignment) have no third-party imports so
-they can be unit-tested without PyTorch.
+they can be unit-tested without the voice packages.
 """
 from __future__ import annotations
 
 import argparse
 import difflib
+import hashlib
 import json
+import os
 import re
 import sys
 import unicodedata
-from dataclasses import dataclass, field
+import urllib.request
+from dataclasses import dataclass
 
 # --------------------------------------------------------------------------------------
 # Pure helpers
@@ -197,32 +201,26 @@ def similarity(script: str, heard: str) -> float:
 class Job:
     language: str
     scenes: list[dict]
+    voice: str = "af_heart"
+    speed: float = 1.0
     sample_rate: int = 48000
     sentence_pause: float = 0.16
     scene_pause: float = 0.42
-    exaggeration: float = 0.55
-    cfg_weight: float = 0.4
-    temperature: float = 0.8
-    seed: int = 1234
-    device: str = "auto"
     whisper_model: str = "small"
     min_similarity: float = 0.72
     max_retries: int = 2
-    extra: dict = field(default_factory=dict)
 
     @staticmethod
     def load(path: str) -> "Job":
         with open(path, encoding="utf-8") as f:
             raw = json.load(f)
-        known = {k: raw[k] for k in Job.__dataclass_fields__ if k in raw and k != "extra"}
+        known = {k: raw[k] for k in Job.__dataclass_fields__ if k in raw}
         job = Job(**known)
         if not job.scenes:
             raise ValueError("job has no scenes")
         for i, s in enumerate(job.scenes):
             if not str(s.get("text", "")).strip():
                 raise ValueError(f"scene {i} has no text")
-            if not s.get("reference"):
-                raise ValueError(f"scene {i} has no reference clip")
         return job
 
 
@@ -230,69 +228,100 @@ def log(msg: str) -> None:
     print(f"[narrate] {msg}", file=sys.stderr, flush=True)
 
 
+MODELS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
+_RELEASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
+KOKORO_MODEL = "kokoro-v1.0.onnx"
+KOKORO_VOICES = "voices-v1.0.bin"
+MODEL_SHA256 = {
+    KOKORO_MODEL: "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5",
+    KOKORO_VOICES: "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
+}
+
+
+def sha256_of(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def ensure_model(name: str, models_dir: str = MODELS_DIR) -> str:
+    """Path of a Kokoro file, downloading it first if needed. An interrupted download never looks complete."""
+    path = os.path.join(models_dir, name)
+    if os.path.exists(path):
+        return path
+    os.makedirs(models_dir, exist_ok=True)
+    part = f"{path}.part"
+    log(f"downloading {name}")
+    urllib.request.urlretrieve(f"{_RELEASE}/{name}", part)
+    if sha256_of(part) != MODEL_SHA256[name]:
+        os.remove(part)
+        raise RuntimeError(f"{name}: the download is damaged or was changed (checksum mismatch)")
+    os.replace(part, path)
+    return path
+
+
+def load_whisper(model: str):
+    from faster_whisper import WhisperModel
+
+    root = os.path.join(MODELS_DIR, "whisper")
+    try:
+        # Already downloaded: never contact Hugging Face.
+        return WhisperModel(model, device="cpu", compute_type="int8", download_root=root, local_files_only=True)
+    except Exception:
+        log(f"downloading faster-whisper '{model}' (once)")
+        return WhisperModel(model, device="cpu", compute_type="int8", download_root=root)
+
+
+def resample(y, orig_sr: int, target_sr: int):
+    import math
+
+    import numpy as np
+    from scipy.signal import resample_poly
+
+    g = math.gcd(orig_sr, target_sr)
+    return resample_poly(y, target_sr // g, orig_sr // g).astype(np.float32)
+
+
+def retry_speed(speed: float, attempt: int) -> float:
+    """Kokoro is deterministic, so a retry only helps when something changes: each one is 7% slower."""
+    return max(0.5, speed * (1 - 0.07 * (attempt - 1)))
+
+
 class Narrator:
     def __init__(self, job: Job):
-        import torch  # noqa: WPS433
+        from kokoro_onnx import Kokoro
 
         self.job = job
-        self.torch = torch
-        if job.device == "auto":
-            device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
-        else:
-            device = job.device
-        self.device = device
-        if device == "cpu":
-            torch.set_num_threads(max(1, (torch.get_num_threads() or 1)))
-        log(f"loading Chatterbox Multilingual on {device}")
-        import inspect
-
-        from chatterbox.mtl_tts import ChatterboxMultilingualTTS
-
-        kwargs = {"device": device}
-        # Newer releases ship an improved "v3" checkpoint; older ones take only `device`.
-        if "t3_model" in inspect.signature(ChatterboxMultilingualTTS.from_pretrained).parameters:
-            kwargs["t3_model"] = "v3"
-        self.tts = ChatterboxMultilingualTTS.from_pretrained(**kwargs)
-        self.engine = f"chatterbox-multilingual{'-v3' if 't3_model' in kwargs else ''}"
-        self.whisper = self._load_whisper()
-
-    def _load_whisper(self):
+        log(f"loading Kokoro (voice {job.voice})")
+        self.tts = Kokoro(ensure_model(KOKORO_MODEL), ensure_model(KOKORO_VOICES))
+        voices = self.tts.get_voices()
+        if job.voice not in voices:
+            english = [v for v in voices if v[0] in "ab"]
+            raise ValueError(f'Unknown voice "{job.voice}". English voices: {", ".join(english)}')
+        self.engine = "kokoro-v1.0"
         try:
-            from faster_whisper import WhisperModel
-
-            compute = "float16" if self.device == "cuda" else "int8"
-            log(f"loading faster-whisper '{self.job.whisper_model}' ({compute})")
-            return WhisperModel(self.job.whisper_model, device="cuda" if self.device == "cuda" else "cpu", compute_type=compute)
-        except Exception as exc:  # pragma: no cover - optional dependency
+            self.whisper = load_whisper(job.whisper_model)
+        except Exception as exc:  # pragma: no cover - needs a broken install
             log(f"whisper unavailable ({exc}); word times will be estimated")
-            return None
+            self.whisper = None
 
-    def synth(self, text: str, reference: str, seed: int):
-        import librosa
+    def synth(self, text: str, speed: float):
         import numpy as np
 
-        self.torch.manual_seed(seed)
-        wav = self.tts.generate(
-            text,
-            language_id=self.job.language,
-            audio_prompt_path=reference,
-            exaggeration=self.job.exaggeration,
-            cfg_weight=self.job.cfg_weight,
-            temperature=self.job.temperature,
-        )
-        y = wav.squeeze().detach().cpu().numpy().astype(np.float32)
-        y = librosa.resample(y, orig_sr=self.tts.sr, target_sr=self.job.sample_rate)
-        trimmed, _ = librosa.effects.trim(y, top_db=38, frame_length=1024, hop_length=256)
+        # Voices starting with "b" are British; the rest of the English ones are American.
+        lang = "en-gb" if self.job.voice.startswith("b") else "en-us"
+        y, sr = self.tts.create(text, voice=self.job.voice, speed=speed, lang=lang, trim=True)
+        y = resample(np.asarray(y, dtype=np.float32).squeeze(), sr, self.job.sample_rate)
         # Keep a few ms so plosives are not clipped.
         pad = np.zeros(int(0.03 * self.job.sample_rate), dtype=np.float32)
-        return np.concatenate([pad, trimmed, pad])
+        return np.concatenate([pad, y, pad])
 
     def listen(self, y) -> list[HeardWord]:
         if self.whisper is None:
             return []
-        import librosa
-
-        y16 = librosa.resample(y, orig_sr=self.job.sample_rate, target_sr=16000)
+        y16 = resample(y, self.job.sample_rate, 16000)
         segments, _ = self.whisper.transcribe(
             y16, language=self.job.language, word_timestamps=True, beam_size=5, vad_filter=False, condition_on_previous_text=False
         )
@@ -310,14 +339,12 @@ class Narrator:
         words_out: list[dict] = []
         sentences_out: list[dict] = []
         cursor = 0.0
-        seed = self.job.seed
         for scene_idx, scene in enumerate(self.job.scenes):
             sentences = split_sentences(scene["text"])
             for sent_idx, sentence in enumerate(sentences):
                 best = None
                 for attempt in range(1, self.job.max_retries + 2):
-                    y = self.synth(sentence, scene["reference"], seed)
-                    seed += 1
+                    y = self.synth(sentence, retry_speed(self.job.speed, attempt))
                     heard = self.listen(y)
                     score = similarity(sentence, " ".join(h.text for h in heard)) if heard else 1.0
                     if best is None or score > best[2]:
@@ -371,10 +398,21 @@ def loudness_normalize(audio, sr: int, target_lufs: float = -16.0):
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--job", required=True)
-    parser.add_argument("--out", required=True)
-    parser.add_argument("--timings", required=True)
+    parser.add_argument("--setup", action="store_true", help="download the models, then exit")
+    parser.add_argument("--whisper-model", default="small", help="Whisper model that --setup downloads")
+    parser.add_argument("--job")
+    parser.add_argument("--out")
+    parser.add_argument("--timings")
     args = parser.parse_args(argv)
+
+    if args.setup:
+        for name in MODEL_SHA256:
+            ensure_model(name)
+        load_whisper(args.whisper_model)
+        log(f"models ready in {MODELS_DIR}")
+        return 0
+    if not (args.job and args.out and args.timings):
+        parser.error("--job, --out and --timings are required")
 
     job = Job.load(args.job)
     narrator = Narrator(job)

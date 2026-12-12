@@ -3,7 +3,6 @@ import path from "node:path";
 import { type Article, fetchArticle } from "../article/extract";
 import { writeSoundDesign } from "../audio/sound-design";
 import { buildTimeline, type Timeline, toSrt } from "../captions/timeline";
-import { assertVoiceSamples } from "../config";
 import { PIPELINE_VERSION, type VideoRow } from "../google/sheet-schema";
 import type { StoredRow } from "../google/sheets";
 import { renderVideo } from "../render/render";
@@ -26,31 +25,23 @@ export function wordBudget(maxSeconds: number): number {
 }
 
 /**
- * Rows to render now, in sheet order. Only rows whose storyboard file exists (written by the
- * Claude scheduled task) qualify: waiting or rewritten ones, failures with attempts left, and
- * renders stuck for more than 6 h.
+ * Rows to render now. Every video that has a storyboard (written by the Claude scheduled task)
+ * but is not ready yet qualifies, however often it failed before: the cause may be fixed by now.
+ * Videos that used up `maxAttempts` go last, so they never hold up new ones.
+ *
+ * The caller must hold the render lock: then a row still marked "rendering" can only be left
+ * over from a render that was killed, and is safe to start again.
  */
 export function pendingRows(
   rows: Array<StoredRow<VideoRow>>,
   maxAttempts: number,
-  now: Date,
   hasStoryboard: (videoId: string) => boolean,
 ): Array<StoredRow<VideoRow>> {
-  const attempts = (r: VideoRow) => Number.parseInt(r.attempts || "0", 10) || 0;
+  const exhausted = (r: StoredRow<VideoRow>) => Number((Number.parseInt(r.data.attempts || "0", 10) || 0) >= maxAttempts);
   return rows
-    .filter(({ data }) => {
-      // Status first: rows edited by hand may carry ids that are not valid file names.
-      if (!["awaiting_storyboard", "needs_rewrite", "failed", "rendering"].includes(data.status)) return false;
-      if (!hasStoryboard(data.video_id)) return false;
-      if (data.status === "awaiting_storyboard") return true;
-      if (data.status === "needs_rewrite" || data.status === "failed") return attempts(data) < maxAttempts;
-      if (data.status === "rendering") {
-        const updated = Date.parse(data.updated_at);
-        return Number.isFinite(updated) && now.getTime() - updated > 6 * 3600_000 && attempts(data) < maxAttempts;
-      }
-      return false;
-    })
-    .sort((a, b) => a.rowNumber - b.rowNumber);
+    // Status first: rows edited by hand may carry ids that are not valid file names.
+    .filter(({ data }) => ["awaiting_storyboard", "needs_rewrite", "failed", "rendering"].includes(data.status) && hasStoryboard(data.video_id))
+    .sort((a, b) => exhausted(a) - exhausted(b) || a.rowNumber - b.rowNumber);
 }
 
 /**
@@ -87,7 +78,6 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
   };
 
   try {
-    assertVoiceSamples(config);
     log.info("Producing video", { videoId: v.video_id, attempt: attempts });
 
     // Re-check: the file was written outside this process and is never trusted blindly.
@@ -101,15 +91,12 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
       log.warn("Could not fetch the article for its title and date", { videoId: v.video_id, error: errorMessage(err) });
       return null;
     });
-    const samplesDir = await resolveSamples(ctx, workDir);
     const narration: NarrationResult = await narrate(storyboard.scenes, {
       python: config.PYTHON_BIN,
-      samplesDir,
-      style: config.VOICE_STYLE,
-      device: config.TTS_DEVICE,
+      voice: config.KOKORO_VOICE,
+      speed: config.TTS_SPEED,
       whisperModel: config.WHISPER_MODEL,
       workDir,
-      seed: hashToSeed(v.video_id),
     });
     if (narration.durationSeconds + OVERHEAD_SECONDS / 2 > config.MAX_VIDEO_SECONDS) {
       const ratio = (config.MAX_VIDEO_SECONDS - OVERHEAD_SECONDS) / narration.durationSeconds;
@@ -176,7 +163,7 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
       duration_sec: render.durationSeconds.toFixed(1),
       resolution: "1080x1920",
       fps: "30",
-      voice_id: `my-voices: ${[...new Set(narration.references)].join(", ")}`,
+      voice_id: config.KOKORO_VOICE,
       tts_model: narration.engine,
       llm_model: "Claude desktop scheduled task",
       drive_folder_url: folder.url,
@@ -210,7 +197,7 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
     await update({ status: "failed", error: message, render_seconds: ((Date.now() - started) / 1000).toFixed(0) });
     log.error("Video failed", { videoId: v.video_id, attempt: attempts, final, error: message });
     if (final) {
-      await ctx.telegram?.alert(`Video failed after ${attempts} attempts`, `${v.post_title || v.post_url}\n${v.post_url}\n\n${message}`);
+      await ctx.telegram?.alert(`Video failed after ${attempts} attempts`, `${v.post_title || v.post_url}\n${v.post_url}\n\n${message}\n\nThe next run tries it again.`);
     }
     throw err;
   }
@@ -237,19 +224,6 @@ export async function abandonStuckJobs(ctx: PipelineContext): Promise<void> {
   }
 }
 
-async function resolveSamples(ctx: PipelineContext, workDir: string): Promise<string> {
-  if (ctx.config.VOICE_SAMPLES_DIR) return path.resolve(ctx.config.VOICE_SAMPLES_DIR);
-  const dir = path.join(workDir, "voice-samples");
-  await ctx.drive.downloadAudioFolder(ctx.config.VOICE_SAMPLES_DRIVE_FOLDER_ID!, dir);
-  return dir;
-}
-
 function summarize(a: Article) {
   return { url: a.url, title: a.title, siteName: a.siteName, publishedAt: a.publishedAt, chars: a.text.length };
-}
-
-function hashToSeed(text: string): number {
-  let h = 0;
-  for (let i = 0; i < text.length; i++) h = (Math.imul(h, 31) + text.charCodeAt(i)) >>> 0;
-  return h % 2_000_000_000;
 }

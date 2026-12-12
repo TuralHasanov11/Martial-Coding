@@ -23,8 +23,8 @@
     "studio": "remotion studio remotion/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "voice:upload": "tsx scripts/voice-upload.ts",
-    "test:py": "python -m unittest discover -s voice -p \"test_*.py\"",
+    "voice:setup": "tsx scripts/voice-setup.ts",
+    "test:py": "tsx scripts/voice-setup.ts --test",
     "pending": "tsx src/cli.ts pending"
   },
   "dependencies": {

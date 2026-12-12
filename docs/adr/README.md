@@ -15,7 +15,7 @@ and the result of a real trade-off.
 | [0001](0001-google-sheet-as-the-database.md) | Google Sheet as the pipeline's database | ✅ accepted | R-01, R-04 |
 | [0002](0002-google-drive-for-video-storage.md) | Google Drive for video storage | ✅ accepted | R-38, R-39 |
 | [0003](0003-github-actions-as-the-scheduler.md) | GitHub Actions as the scheduler, Task Scheduler as fallback | ⛔ deprecated | R-50 to R-53 |
-| [0004](0004-self-hosted-voice-clone.md) | Tural's cloned voice, generated locally with Chatterbox | ✅ accepted | R-20 to R-26 |
+| [0004](0004-self-hosted-voice-clone.md) | Tural's cloned voice, generated locally with Chatterbox | ⛔ superseded by 0015 | R-20 to R-26 |
 | [0005](0005-english-video-five-language-metadata.md) | English video, metadata in five languages | ✅ accepted | R-17 |
 | [0006](0006-one-structured-claude-call-per-video.md) | One structured Claude call per video; the rest is code | ⛔ superseded by 0014 | R-11 to R-16 |
 | [0007](0007-motion-graphics-rendered-in-code.md) | Motion graphics rendered in code with Remotion | ✅ accepted | R-30 to R-37 |
@@ -26,3 +26,4 @@ and the result of a real trade-off.
 | [0012](0012-automate-youtube-upload.md) | Upload to YouTube with the Data API | ⏳ proposed | R-40, R-43 |
 | [0013](0013-drive-file-scope-and-app-owned-folders.md) | `drive.file` scope; the app creates its own Drive folders | ✅ accepted | R-38, R-56 |
 | [0014](0014-storyboards-by-claude-desktop-scheduled-task.md) | A daily Claude desktop scheduled task runs the pipeline and writes storyboards | ✅ accepted | R-11 to R-16, R-51 |
+| [0015](0015-kokoro-narration-in-a-project-venv.md) | Narration with Kokoro, in a project virtual environment | ✅ accepted | R-20 to R-24 |

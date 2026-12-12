@@ -108,6 +108,14 @@ export class StoryboardQueue {
     return readIfExists(this.storyboardPath(id));
   }
 
+  /** Ids of jobs whose storyboard is written but whose video is not finished, oldest first. */
+  async ready(): Promise<string[]> {
+    return (await this.allJobs())
+      .filter((j) => this.isReady(j.video_id))
+      .sort((a, b) => a.queued_at.localeCompare(b.queued_at))
+      .map((j) => j.video_id);
+  }
+
   /** Ids of jobs that still need a storyboard, oldest first (abandoned jobs excluded). */
   async waiting(): Promise<string[]> {
     await this.ensureDirs();

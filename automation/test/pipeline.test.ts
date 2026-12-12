@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { columnLetter, parseBool, VIDEO_COLUMNS, type VideoRow } from "../src/google/sheet-schema";
 import type { StoredRow } from "../src/google/sheets";
 import { makeVideoId, planSource } from "../src/pipeline/poll";
 import { pendingRows, WORDS_PER_SECOND, wordBudget } from "../src/pipeline/produce";
-import { lockIsActive } from "../src/pipeline/render-lock";
+import { lockIsActive, withRenderLock } from "../src/pipeline/render-lock";
 import type { DiscoveredPost } from "../src/sources/types";
 import { formatLocalIso, localDate } from "../src/util/time";
 
@@ -42,26 +45,32 @@ describe("makeVideoId", () => {
 });
 
 describe("pendingRows", () => {
-  const now = new Date("2026-12-09T12:00:00Z");
   const row = (rowNumber: number, patch: Partial<VideoRow>): StoredRow<VideoRow> => ({
     rowNumber,
     data: { ...(Object.fromEntries(VIDEO_COLUMNS.map((c) => [c, ""])) as VideoRow), ...patch },
   });
 
-  it("picks rows with a storyboard: waiting, rewritten, retryable failures and stuck renders, in sheet order", () => {
+  it("picks every unfinished video that has a storyboard, in sheet order", () => {
     const rows = [
       row(5, { video_id: "waiting", status: "awaiting_storyboard" }),
       row(8, { video_id: "no-storyboard", status: "awaiting_storyboard" }),
       row(9, { video_id: "rewritten", status: "needs_rewrite", attempts: "1" }),
       row(10, { video_id: "rewrite-pending", status: "needs_rewrite", attempts: "1" }),
       row(2, { video_id: "failed-retry", status: "failed", attempts: "1" }),
-      row(3, { video_id: "failed-final", status: "failed", attempts: "3" }),
       row(4, { video_id: "ready", status: "ready" }),
-      row(6, { video_id: "stuck", status: "rendering", attempts: "1", updated_at: "2026-12-09T04:00:00+01:00" }),
-      row(7, { video_id: "busy", status: "rendering", attempts: "1", updated_at: "2026-12-09T12:30:00+01:00" }),
     ];
     const has = (id: string) => !["no-storyboard", "rewrite-pending"].includes(id);
-    expect(pendingRows(rows, 3, now, has).map((r) => r.data.video_id)).toEqual(["failed-retry", "waiting", "stuck", "rewritten"]);
+    expect(pendingRows(rows, 3, has).map((r) => r.data.video_id)).toEqual(["failed-retry", "waiting", "rewritten"]);
+  });
+
+  it("keeps retrying a video that used up its attempts, after all the others", () => {
+    const rows = [row(2, { video_id: "failed-often", status: "failed", attempts: "3" }), row(3, { video_id: "new", status: "awaiting_storyboard" })];
+    expect(pendingRows(rows, 3, () => true).map((r) => r.data.video_id)).toEqual(["new", "failed-often"]);
+  });
+
+  it("restarts a killed render at once instead of waiting hours", () => {
+    const rows = [row(2, { video_id: "killed", status: "rendering", attempts: "1", updated_at: "2026-12-09T12:59:00+01:00" })];
+    expect(pendingRows(rows, 3, () => true)).toHaveLength(1);
   });
 
   it("checks the status before the storyboard, so hand-edited rows with odd ids never break a run", () => {
@@ -69,12 +78,12 @@ describe("pendingRows", () => {
     const explode = () => {
       throw new Error("must not be called");
     };
-    expect(pendingRows(rows, 3, now, explode)).toEqual([]);
+    expect(pendingRows(rows, 3, explode)).toEqual([]);
   });
 
   it("never picks a failed row whose storyboard is gone", () => {
     const rows = [row(2, { video_id: "f", status: "failed", attempts: "1" })];
-    expect(pendingRows(rows, 3, now, () => false)).toEqual([]);
+    expect(pendingRows(rows, 3, () => false)).toEqual([]);
   });
 });
 
@@ -105,14 +114,29 @@ describe("sheet helpers", () => {
   });
 });
 
-describe("lockIsActive", () => {
+describe("render lock", () => {
   const now = new Date("2026-12-11T12:00:00Z");
-  const hoursAgo = (h: number) => now.getTime() - h * 3600_000;
-  it("treats a missing lock as free and a recent one as held", () => {
-    expect(lockIsActive(null, now)).toBe(false);
-    expect(lockIsActive(hoursAgo(5), now)).toBe(true);
+  const lock = (hoursAgo: number, pid: number | null = 42) => ({ mtimeMs: now.getTime() - hoursAgo * 3600_000, pid });
+  const alive = () => true;
+  const dead = () => false;
+
+  it("is held only while its process runs", () => {
+    expect(lockIsActive(null, now, alive)).toBe(false);
+    expect(lockIsActive(lock(5), now, alive)).toBe(true);
+    expect(lockIsActive(lock(0.1), now, dead)).toBe(false);
   });
-  it("ignores a lock left by a crashed render after 6 hours", () => {
-    expect(lockIsActive(hoursAgo(6) - 60_000, now)).toBe(false);
+  it("expires after 6 hours even if the process id is in use again, and is respected when unreadable", () => {
+    expect(lockIsActive(lock(6), now, alive)).toBe(false);
+    expect(lockIsActive(lock(1, null), now, dead)).toBe(true);
+  });
+  it("lets one render in at a time and is released after a crash", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "lock-"));
+    const file = path.join(dir, "logs", "render.lock");
+    const inner = vi.fn(async () => 1);
+    expect(await withRenderLock(file, new Date(), async () => [await withRenderLock(file, new Date(), inner)])).toEqual([null]);
+    expect(inner).not.toHaveBeenCalled();
+    await expect(withRenderLock(file, new Date(), async () => Promise.reject(new Error("boom")))).rejects.toThrow("boom");
+    expect(await withRenderLock(file, new Date(), inner)).toBe(1);
+    await rm(dir, { recursive: true, force: true });
   });
 });

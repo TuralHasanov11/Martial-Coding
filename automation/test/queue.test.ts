@@ -102,6 +102,16 @@ describe("StoryboardQueue readiness and give-up", () => {
     expect(await queue.waiting()).toEqual(["a"]);
   });
 
+  it("lists written but unfinished storyboards as ready to render, also after a failed render", async () => {
+    await queue.enqueue(job("later", "2026-12-12T06:00:00Z"));
+    await queue.enqueue(job("failed-render", "2026-12-11T06:00:00Z"));
+    await queue.enqueue(job("unwritten", "2026-12-10T06:00:00Z"));
+    for (const id of ["later", "failed-render"]) await writeFile(queue.storyboardPath(id), "{}");
+    expect(await queue.ready()).toEqual(["failed-render", "later"]);
+    await queue.complete("failed-render");
+    expect(await queue.ready()).toEqual(["later"]);
+  });
+
   it("resets the failure count when a check passes", async () => {
     await queue.enqueue(job("a", "2026-12-11T06:00:00Z"));
     await writeFile(path.join(root, "storyboards", "a.json"), "{}");

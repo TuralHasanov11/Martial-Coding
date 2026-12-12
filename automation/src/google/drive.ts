@@ -1,5 +1,4 @@
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { readFile, stat } from "node:fs/promises";
 import { google, type drive_v3 } from "googleapis";
 import type { GoogleAuth } from "./auth";
 
@@ -15,7 +14,6 @@ const FOLDER_MIME = "application/vnd.google-apps.folder";
 /** Folders the app creates for itself, by role, with their default names. */
 export const APP_FOLDERS = {
   videos: "Videos",
-  "voice-samples": "Voice samples",
 } as const;
 export type AppFolderRole = keyof typeof APP_FOLDERS;
 const APP_ROLE_KEY = "martial_role";
@@ -89,29 +87,8 @@ export class DriveGateway {
     return { id, viewUrl: viewUrl(id), downloadUrl: downloadUrl(id), sizeBytes: size };
   }
 
-  /** Downloads every audio file of a folder (used for the private voice samples). */
-  async downloadAudioFolder(folderId: string, destDir: string): Promise<string[]> {
-    await mkdir(destDir, { recursive: true });
-    const res = await this.api.files.list({
-      q: `'${escapeQuery(folderId)}' in parents and trashed = false and mimeType contains 'audio/'`,
-      fields: "files(id,name)",
-      pageSize: 50,
-    });
-    const files = res.data.files ?? [];
-    if (files.length === 0) throw new Error("The voice samples Drive folder has no audio files");
-    const out: string[] = [];
-    for (const f of files) {
-      const safeName = path.basename(f.name ?? `${f.id}.mp3`).replace(/[^\w.\-]+/g, "_");
-      const media = await this.api.files.get({ fileId: f.id!, alt: "media" }, { responseType: "arraybuffer" });
-      const target = path.join(destDir, safeName);
-      await writeFile(target, Buffer.from(media.data as ArrayBuffer));
-      out.push(target);
-    }
-    return out;
-  }
-
   /**
-   * The app's own top-level folder for `role` ("Videos", "Voice samples"). With the
+   * The app's own top-level folder for `role` ("Videos"). With the
    * drive.file scope the app can only see folders it created, so it finds its folder
    * by a private app property, wherever Tural has moved it, and creates it at the
    * top of My Drive when it does not exist yet.
@@ -126,23 +103,6 @@ export class DriveGateway {
     });
     const id = must(created.data.id, "Drive did not return a folder id");
     return { id, url: folderUrl(id), created: true };
-  }
-
-  /** Uploads a small file without app properties (voice samples). Skips files that already exist by name. */
-  async uploadPlain(folderId: string, localPath: string, mimeType: string): Promise<string> {
-    const name = path.basename(localPath);
-    const existing = await this.api.files.list({
-      q: `'${escapeQuery(folderId)}' in parents and trashed = false and name = '${escapeQuery(name)}'`,
-      fields: "files(id)",
-      pageSize: 1,
-    });
-    if (existing.data.files?.[0]?.id) return existing.data.files[0].id;
-    const res = await this.api.files.create({
-      requestBody: { name, parents: [folderId] },
-      media: { mimeType, body: await readFile(localPath) },
-      fields: "id",
-    });
-    return must(res.data.id, "Drive did not return a file id");
   }
 
   /** "Anyone with the link can view" on one file; idempotent. */

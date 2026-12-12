@@ -8,3 +8,7 @@ storyboard-queue/
 *.log
 logs
 __pycache__/
+
+**venv
+.venv/
+voice/models/

@@ -1,4 +1,10 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
+
+/** Python packages live in this project's virtual environment, never in the global Python. */
+export const VENV_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".venv");
+export const VENV_PYTHON = process.platform === "win32" ? path.join(VENV_DIR, "Scripts", "python.exe") : path.join(VENV_DIR, "bin", "python");
 
 /**
  * All runtime configuration comes from environment variables, so the same code
@@ -30,19 +36,16 @@ const EnvSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().min(1),
   GOOGLE_CLIENT_SECRET: z.string().min(1),
   GOOGLE_REFRESH_TOKEN: z.string().min(1),
-  SPREADSHEET_ID: z.string(),
+  SPREADSHEET_ID: z.string().min(1),
   /** When true, each uploaded video/subtitle/thumbnail gets "anyone with the link can view". */
   DRIVE_SHARE_PUBLIC_LINK: boolish.default(true),
 
-  // Narration in Tural's own voice, generated in code (voice/narrate.py, Chatterbox Multilingual)
-  /** Local folder with Tural's voice samples (e.g. ../docs/my-voices). Takes precedence over Drive. */
-  VOICE_SAMPLES_DIR: z.string().optional(),
-  /** Private Drive folder holding the same samples, for cloud runners (see `npm run voice:upload`). */
-  VOICE_SAMPLES_DRIVE_FOLDER_ID: z.string().optional(),
-  /** "auto" picks a delivery mode per scene; or a sample name such as "narration" for every scene. */
-  VOICE_STYLE: z.string().default("auto"),
-  PYTHON_BIN: z.string().default(process.platform === "win32" ? "python" : "python3"),
-  TTS_DEVICE: z.enum(["auto", "cpu", "cuda", "mps"]).default("auto"),
+  // Narration, generated locally with Kokoro (voice/narrate.py)
+  /** A built-in English Kokoro voice: af_/am_ (American) or bf_/bm_ (British). */
+  KOKORO_VOICE: z.string().default("af_heart"),
+  TTS_SPEED: z.coerce.number().min(0.5).max(2).default(1),
+  /** Defaults to the project's own virtual environment, created by `npm run voice:setup`. */
+  PYTHON_BIN: z.string().default(VENV_PYTHON),
   WHISPER_MODEL: z.string().default("small"),
 
   // Telegram
@@ -71,16 +74,9 @@ const EnvSchema = z.object({
 
 export type AppConfig = z.infer<typeof EnvSchema>;
 
-/** Throws unless the voice samples can be found locally or on Drive. */
-export function assertVoiceSamples(config: AppConfig): void {
-  if (!config.VOICE_SAMPLES_DIR && !config.VOICE_SAMPLES_DRIVE_FOLDER_ID) {
-    throw new Error("Set VOICE_SAMPLES_DIR (local folder) or VOICE_SAMPLES_DRIVE_FOLDER_ID (Drive folder) for the narrator voice samples");
-  }
-}
-
 /** Keys each command really needs, so `poll` does not demand ElevenLabs keys etc. */
 export const REQUIRED_KEYS = {
-  google: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"],
+  google: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN", "SPREADSHEET_ID"],
   telegram: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"],
 } as const satisfies Record<string, ReadonlyArray<keyof AppConfig>>;
 

@@ -18,8 +18,7 @@ describe("appFolderQuery", () => {
     expect(q).not.toContain("in parents");
   });
 
-  it("has a distinct role per folder", () => {
-    expect(appFolderQuery("voice-samples")).toContain("value='voice-samples'");
-    expect(Object.values(APP_FOLDERS)).toEqual(["Videos", "Voice samples"]);
+  it("owns only the Videos folder", () => {
+    expect(Object.values(APP_FOLDERS)).toEqual(["Videos"]);
   });
 });
