@@ -1,3 +1,5 @@
+# NOT ACTIVE: kept for possible later use. The Claude desktop scheduled task runs the pipeline now
+# (see docs/adr/0014-storyboards-by-claude-desktop-scheduled-task.md).
 <#
 .SYNOPSIS
   One run of the Martial Coding video pipeline (scan sources, produce queued videos).

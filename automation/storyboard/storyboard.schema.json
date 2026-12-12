@@ -1,0 +1,1049 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "en": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "YouTube Shorts title in this language, max 90 characters: starts with the product or topic name people search for, catchy but truthful"
+            },
+            "description": {
+              "type": "string",
+              "description": "YouTube description in this language: 2-3 sentences whose first sentence names the product/topic and 2-3 search keywords, then the source line, then the outro's debate question, then 4-8 hashtags. No arrows."
+            }
+          },
+          "required": [
+            "title",
+            "description"
+          ],
+          "additionalProperties": false
+        },
+        "de": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "YouTube Shorts title in this language, max 90 characters: starts with the product or topic name people search for, catchy but truthful"
+            },
+            "description": {
+              "type": "string",
+              "description": "YouTube description in this language: 2-3 sentences whose first sentence names the product/topic and 2-3 search keywords, then the source line, then the outro's debate question, then 4-8 hashtags. No arrows."
+            }
+          },
+          "required": [
+            "title",
+            "description"
+          ],
+          "additionalProperties": false
+        },
+        "ru": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "YouTube Shorts title in this language, max 90 characters: starts with the product or topic name people search for, catchy but truthful"
+            },
+            "description": {
+              "type": "string",
+              "description": "YouTube description in this language: 2-3 sentences whose first sentence names the product/topic and 2-3 search keywords, then the source line, then the outro's debate question, then 4-8 hashtags. No arrows."
+            }
+          },
+          "required": [
+            "title",
+            "description"
+          ],
+          "additionalProperties": false
+        },
+        "tr": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "YouTube Shorts title in this language, max 90 characters: starts with the product or topic name people search for, catchy but truthful"
+            },
+            "description": {
+              "type": "string",
+              "description": "YouTube description in this language: 2-3 sentences whose first sentence names the product/topic and 2-3 search keywords, then the source line, then the outro's debate question, then 4-8 hashtags. No arrows."
+            }
+          },
+          "required": [
+            "title",
+            "description"
+          ],
+          "additionalProperties": false
+        },
+        "az": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "YouTube Shorts title in this language, max 90 characters: starts with the product or topic name people search for, catchy but truthful"
+            },
+            "description": {
+              "type": "string",
+              "description": "YouTube description in this language: 2-3 sentences whose first sentence names the product/topic and 2-3 search keywords, then the source line, then the outro's debate question, then 4-8 hashtags. No arrows."
+            }
+          },
+          "required": [
+            "title",
+            "description"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "en",
+        "de",
+        "ru",
+        "tr",
+        "az"
+      ],
+      "additionalProperties": false,
+      "description": "Title and description in English, German, Russian, Turkish and Azerbaijani (Latin script)"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "5-12 YouTube tags, lowercase"
+    },
+    "thumbnail_text": {
+      "type": "string",
+      "description": "2-4 word English punchline that names the topic, e.g. 'Haiku 5.5 is here'. Dominant text of the final frame and the thumbnail."
+    },
+    "accent": {
+      "type": "string",
+      "enum": [
+        "violet",
+        "cyan",
+        "orange",
+        "green",
+        "pink",
+        "blue"
+      ],
+      "description": "Accent color family that fits the topic"
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "hook"
+              },
+              "narration": {
+                "type": "string",
+                "description": "English voice-over for this scene, spoken by the narrator. Natural, casual, explanatory. Write numbers, units and symbols as spoken English words (e.g. 'seventy-five percent'), keep product names exactly as in the article."
+              },
+              "emphasis": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "1-3 exact words copied from this scene's narration that get stressed: highlighted in subtitles and hit by a sound accent."
+              },
+              "headline": {
+                "type": "string",
+                "description": "Huge on-screen hook text, max 6 words, English"
+              },
+              "subline": {
+                "description": "Optional small line under the headline",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "icon": {
+                "type": "string",
+                "enum": [
+                  "Bot",
+                  "Brain",
+                  "Sparkles",
+                  "Zap",
+                  "Rocket",
+                  "Gauge",
+                  "Timer",
+                  "Clock",
+                  "Code",
+                  "Terminal",
+                  "Braces",
+                  "GitBranch",
+                  "GitPullRequest",
+                  "Bug",
+                  "Wrench",
+                  "Settings",
+                  "Cpu",
+                  "Server",
+                  "Database",
+                  "Cloud",
+                  "Layers",
+                  "Boxes",
+                  "Package",
+                  "Puzzle",
+                  "Shield",
+                  "ShieldCheck",
+                  "Lock",
+                  "KeyRound",
+                  "Eye",
+                  "Search",
+                  "Globe",
+                  "Network",
+                  "MessageSquare",
+                  "FileText",
+                  "BookOpen",
+                  "GraduationCap",
+                  "Lightbulb",
+                  "Target",
+                  "TrendingUp",
+                  "TrendingDown",
+                  "BarChart3",
+                  "PieChart",
+                  "DollarSign",
+                  "Coins",
+                  "Percent",
+                  "Scale",
+                  "Users",
+                  "Building2",
+                  "Workflow",
+                  "Bolt",
+                  "CheckCircle2",
+                  "XCircle",
+                  "AlertTriangle",
+                  "Star",
+                  "Trophy",
+                  "Flame",
+                  "Download",
+                  "Upload",
+                  "Link",
+                  "Smartphone",
+                  "Monitor",
+                  "Laptop",
+                  "Image",
+                  "Mic"
+                ]
+              },
+              "callouts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "0-3 short on-screen callouts (max 4 words each, English) that add context to the main visual, e.g. 'vs Haiku 4.5', 'on average'. They pop in one by one while the narrator speaks, so the screen never sits still. Facts from the article only."
+              }
+            },
+            "required": [
+              "type",
+              "narration",
+              "emphasis",
+              "headline",
+              "subline",
+              "icon",
+              "callouts"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "bullets"
+              },
+              "narration": {
+                "type": "string",
+                "description": "English voice-over for this scene, spoken by the narrator. Natural, casual, explanatory. Write numbers, units and symbols as spoken English words (e.g. 'seventy-five percent'), keep product names exactly as in the article."
+              },
+              "emphasis": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "1-3 exact words copied from this scene's narration that get stressed: highlighted in subtitles and hit by a sound accent."
+              },
+              "heading": {
+                "type": "string"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "icon": {
+                      "type": "string",
+                      "enum": [
+                        "Bot",
+                        "Brain",
+                        "Sparkles",
+                        "Zap",
+                        "Rocket",
+                        "Gauge",
+                        "Timer",
+                        "Clock",
+                        "Code",
+                        "Terminal",
+                        "Braces",
+                        "GitBranch",
+                        "GitPullRequest",
+                        "Bug",
+                        "Wrench",
+                        "Settings",
+                        "Cpu",
+                        "Server",
+                        "Database",
+                        "Cloud",
+                        "Layers",
+                        "Boxes",
+                        "Package",
+                        "Puzzle",
+                        "Shield",
+                        "ShieldCheck",
+                        "Lock",
+                        "KeyRound",
+                        "Eye",
+                        "Search",
+                        "Globe",
+                        "Network",
+                        "MessageSquare",
+                        "FileText",
+                        "BookOpen",
+                        "GraduationCap",
+                        "Lightbulb",
+                        "Target",
+                        "TrendingUp",
+                        "TrendingDown",
+                        "BarChart3",
+                        "PieChart",
+                        "DollarSign",
+                        "Coins",
+                        "Percent",
+                        "Scale",
+                        "Users",
+                        "Building2",
+                        "Workflow",
+                        "Bolt",
+                        "CheckCircle2",
+                        "XCircle",
+                        "AlertTriangle",
+                        "Star",
+                        "Trophy",
+                        "Flame",
+                        "Download",
+                        "Upload",
+                        "Link",
+                        "Smartphone",
+                        "Monitor",
+                        "Laptop",
+                        "Image",
+                        "Mic"
+                      ]
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "max 7 words"
+                    },
+                    "cue": {
+                      "type": "string",
+                      "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator starts talking about this item. The item appears on screen when that word is spoken. Items are named in order."
+                    }
+                  },
+                  "required": [
+                    "icon",
+                    "text",
+                    "cue"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "2-4 items"
+              }
+            },
+            "required": [
+              "type",
+              "narration",
+              "emphasis",
+              "heading",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "stat"
+              },
+              "narration": {
+                "type": "string",
+                "description": "English voice-over for this scene, spoken by the narrator. Natural, casual, explanatory. Write numbers, units and symbols as spoken English words (e.g. 'seventy-five percent'), keep product names exactly as in the article."
+              },
+              "emphasis": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "1-3 exact words copied from this scene's narration that get stressed: highlighted in subtitles and hit by a sound accent."
+              },
+              "value": {
+                "type": "number",
+                "description": "The number exactly as stated in the article"
+              },
+              "decimals": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Digits after the decimal point to display (0-2)"
+              },
+              "prefix": {
+                "description": "e.g. '$' or '~'",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "suffix": {
+                "description": "e.g. '%', 'x', 'ms'",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "description": "What the number means, max 8 words"
+              },
+              "icon": {
+                "type": "string",
+                "enum": [
+                  "Bot",
+                  "Brain",
+                  "Sparkles",
+                  "Zap",
+                  "Rocket",
+                  "Gauge",
+                  "Timer",
+                  "Clock",
+                  "Code",
+                  "Terminal",
+                  "Braces",
+                  "GitBranch",
+                  "GitPullRequest",
+                  "Bug",
+                  "Wrench",
+                  "Settings",
+                  "Cpu",
+                  "Server",
+                  "Database",
+                  "Cloud",
+                  "Layers",
+                  "Boxes",
+                  "Package",
+                  "Puzzle",
+                  "Shield",
+                  "ShieldCheck",
+                  "Lock",
+                  "KeyRound",
+                  "Eye",
+                  "Search",
+                  "Globe",
+                  "Network",
+                  "MessageSquare",
+                  "FileText",
+                  "BookOpen",
+                  "GraduationCap",
+                  "Lightbulb",
+                  "Target",
+                  "TrendingUp",
+                  "TrendingDown",
+                  "BarChart3",
+                  "PieChart",
+                  "DollarSign",
+                  "Coins",
+                  "Percent",
+                  "Scale",
+                  "Users",
+                  "Building2",
+                  "Workflow",
+                  "Bolt",
+                  "CheckCircle2",
+                  "XCircle",
+                  "AlertTriangle",
+                  "Star",
+                  "Trophy",
+                  "Flame",
+                  "Download",
+                  "Upload",
+                  "Link",
+                  "Smartphone",
+                  "Monitor",
+                  "Laptop",
+                  "Image",
+                  "Mic"
+                ]
+              },
+              "callouts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "0-3 short on-screen callouts (max 4 words each, English) that add context to the main visual, e.g. 'vs Haiku 4.5', 'on average'. They pop in one by one while the narrator speaks, so the screen never sits still. Facts from the article only."
+              }
+            },
+            "required": [
+              "type",
+              "narration",
+              "emphasis",
+              "value",
+              "decimals",
+              "prefix",
+              "suffix",
+              "label",
+              "icon",
+              "callouts"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "bar_chart"
+              },
+              "narration": {
+                "type": "string",
+                "description": "English voice-over for this scene, spoken by the narrator. Natural, casual, explanatory. Write numbers, units and symbols as spoken English words (e.g. 'seventy-five percent'), keep product names exactly as in the article."
+              },
+              "emphasis": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "1-3 exact words copied from this scene's narration that get stressed: highlighted in subtitles and hit by a sound accent."
+              },
+              "heading": {
+                "type": "string"
+              },
+              "unit": {
+                "description": "Shown after values, e.g. '%'",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "bars": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "highlight": {
+                      "type": "boolean"
+                    },
+                    "cue": {
+                      "type": "string",
+                      "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator starts talking about this item. The item appears on screen when that word is spoken. Items are named in order."
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value",
+                    "highlight",
+                    "cue"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "2-6 bars, values copied exactly from the article; highlight the subject of the video"
+              },
+              "note": {
+                "description": "Small footnote such as the benchmark name",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "narration",
+              "emphasis",
+              "heading",
+              "unit",
+              "bars",
+              "note"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "comparison"
+              },
+              "narration": {
+                "type": "string",
+                "description": "English voice-over for this scene, spoken by the narrator. Natural, casual, explanatory. Write numbers, units and symbols as spoken English words (e.g. 'seventy-five percent'), keep product names exactly as in the article."
+              },
+              "emphasis": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "1-3 exact words copied from this scene's narration that get stressed: highlighted in subtitles and hit by a sound accent."
+              },
+              "heading": {
+                "type": "string"
+              },
+              "left": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "cue": {
+                    "type": "string",
+                    "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator starts talking about this item. The item appears on screen when that word is spoken. Items are named in order."
+                  },
+                  "points": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "1-3 short points"
+                  }
+                },
+                "required": [
+                  "title",
+                  "cue",
+                  "points"
+                ],
+                "additionalProperties": false
+              },
+              "right": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "cue": {
+                    "type": "string",
+                    "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator starts talking about this item. The item appears on screen when that word is spoken. Items are named in order."
+                  },
+                  "points": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "1-3 short points"
+                  }
+                },
+                "required": [
+                  "title",
+                  "cue",
+                  "points"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "narration",
+              "emphasis",
+              "heading",
+              "left",
+              "right"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "quote"
+              },
+              "narration": {
+                "type": "string",
+                "description": "English voice-over for this scene, spoken by the narrator. Natural, casual, explanatory. Write numbers, units and symbols as spoken English words (e.g. 'seventy-five percent'), keep product names exactly as in the article."
+              },
+              "emphasis": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "1-3 exact words copied from this scene's narration that get stressed: highlighted in subtitles and hit by a sound accent."
+              },
+              "text": {
+                "type": "string",
+                "description": "A short quote that appears verbatim in the article, max 25 words, in the article's own English wording"
+              },
+              "attribution": {
+                "type": "string"
+              },
+              "callouts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "0-3 short on-screen callouts (max 4 words each, English) that add context to the main visual, e.g. 'vs Haiku 4.5', 'on average'. They pop in one by one while the narrator speaks, so the screen never sits still. Facts from the article only."
+              }
+            },
+            "required": [
+              "type",
+              "narration",
+              "emphasis",
+              "text",
+              "attribution",
+              "callouts"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "code"
+              },
+              "narration": {
+                "type": "string",
+                "description": "English voice-over for this scene, spoken by the narrator. Natural, casual, explanatory. Write numbers, units and symbols as spoken English words (e.g. 'seventy-five percent'), keep product names exactly as in the article."
+              },
+              "emphasis": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "1-3 exact words copied from this scene's narration that get stressed: highlighted in subtitles and hit by a sound accent."
+              },
+              "heading": {
+                "type": "string"
+              },
+              "language": {
+                "type": "string",
+                "description": "e.g. csharp, typescript, python, bash, json"
+              },
+              "code": {
+                "type": "string",
+                "description": "At most 10 short lines, max 34 characters per line, taken from or faithful to the article"
+              }
+            },
+            "required": [
+              "type",
+              "narration",
+              "emphasis",
+              "heading",
+              "language",
+              "code"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "steps"
+              },
+              "narration": {
+                "type": "string",
+                "description": "English voice-over for this scene, spoken by the narrator. Natural, casual, explanatory. Write numbers, units and symbols as spoken English words (e.g. 'seventy-five percent'), keep product names exactly as in the article."
+              },
+              "emphasis": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "1-3 exact words copied from this scene's narration that get stressed: highlighted in subtitles and hit by a sound accent."
+              },
+              "heading": {
+                "type": "string"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "icon": {
+                      "type": "string",
+                      "enum": [
+                        "Bot",
+                        "Brain",
+                        "Sparkles",
+                        "Zap",
+                        "Rocket",
+                        "Gauge",
+                        "Timer",
+                        "Clock",
+                        "Code",
+                        "Terminal",
+                        "Braces",
+                        "GitBranch",
+                        "GitPullRequest",
+                        "Bug",
+                        "Wrench",
+                        "Settings",
+                        "Cpu",
+                        "Server",
+                        "Database",
+                        "Cloud",
+                        "Layers",
+                        "Boxes",
+                        "Package",
+                        "Puzzle",
+                        "Shield",
+                        "ShieldCheck",
+                        "Lock",
+                        "KeyRound",
+                        "Eye",
+                        "Search",
+                        "Globe",
+                        "Network",
+                        "MessageSquare",
+                        "FileText",
+                        "BookOpen",
+                        "GraduationCap",
+                        "Lightbulb",
+                        "Target",
+                        "TrendingUp",
+                        "TrendingDown",
+                        "BarChart3",
+                        "PieChart",
+                        "DollarSign",
+                        "Coins",
+                        "Percent",
+                        "Scale",
+                        "Users",
+                        "Building2",
+                        "Workflow",
+                        "Bolt",
+                        "CheckCircle2",
+                        "XCircle",
+                        "AlertTriangle",
+                        "Star",
+                        "Trophy",
+                        "Flame",
+                        "Download",
+                        "Upload",
+                        "Link",
+                        "Smartphone",
+                        "Monitor",
+                        "Laptop",
+                        "Image",
+                        "Mic"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "max 5 words"
+                    },
+                    "cue": {
+                      "type": "string",
+                      "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator starts talking about this item. The item appears on screen when that word is spoken. Items are named in order."
+                    }
+                  },
+                  "required": [
+                    "icon",
+                    "title",
+                    "cue"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "2-5 steps in order"
+              }
+            },
+            "required": [
+              "type",
+              "narration",
+              "emphasis",
+              "heading",
+              "steps"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "icon_grid"
+              },
+              "narration": {
+                "type": "string",
+                "description": "English voice-over for this scene, spoken by the narrator. Natural, casual, explanatory. Write numbers, units and symbols as spoken English words (e.g. 'seventy-five percent'), keep product names exactly as in the article."
+              },
+              "emphasis": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "1-3 exact words copied from this scene's narration that get stressed: highlighted in subtitles and hit by a sound accent."
+              },
+              "heading": {
+                "type": "string"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "icon": {
+                      "type": "string",
+                      "enum": [
+                        "Bot",
+                        "Brain",
+                        "Sparkles",
+                        "Zap",
+                        "Rocket",
+                        "Gauge",
+                        "Timer",
+                        "Clock",
+                        "Code",
+                        "Terminal",
+                        "Braces",
+                        "GitBranch",
+                        "GitPullRequest",
+                        "Bug",
+                        "Wrench",
+                        "Settings",
+                        "Cpu",
+                        "Server",
+                        "Database",
+                        "Cloud",
+                        "Layers",
+                        "Boxes",
+                        "Package",
+                        "Puzzle",
+                        "Shield",
+                        "ShieldCheck",
+                        "Lock",
+                        "KeyRound",
+                        "Eye",
+                        "Search",
+                        "Globe",
+                        "Network",
+                        "MessageSquare",
+                        "FileText",
+                        "BookOpen",
+                        "GraduationCap",
+                        "Lightbulb",
+                        "Target",
+                        "TrendingUp",
+                        "TrendingDown",
+                        "BarChart3",
+                        "PieChart",
+                        "DollarSign",
+                        "Coins",
+                        "Percent",
+                        "Scale",
+                        "Users",
+                        "Building2",
+                        "Workflow",
+                        "Bolt",
+                        "CheckCircle2",
+                        "XCircle",
+                        "AlertTriangle",
+                        "Star",
+                        "Trophy",
+                        "Flame",
+                        "Download",
+                        "Upload",
+                        "Link",
+                        "Smartphone",
+                        "Monitor",
+                        "Laptop",
+                        "Image",
+                        "Mic"
+                      ]
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "max 3 words"
+                    },
+                    "cue": {
+                      "type": "string",
+                      "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator starts talking about this item. The item appears on screen when that word is spoken. Items are named in order."
+                    }
+                  },
+                  "required": [
+                    "icon",
+                    "label",
+                    "cue"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "3-6 items"
+              }
+            },
+            "required": [
+              "type",
+              "narration",
+              "emphasis",
+              "heading",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "outro"
+              },
+              "narration": {
+                "type": "string",
+                "description": "English voice-over for this scene, spoken by the narrator. Natural, casual, explanatory. Write numbers, units and symbols as spoken English words (e.g. 'seventy-five percent'), keep product names exactly as in the article."
+              },
+              "emphasis": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "1-3 exact words copied from this scene's narration that get stressed: highlighted in subtitles and hit by a sound accent."
+              },
+              "headline": {
+                "type": "string",
+                "description": "One-line takeaway: what the viewer learned, max 7 words. Shown on the final frame under the thumbnail text."
+              },
+              "cta": {
+                "type": "string",
+                "description": "Short call to action, max 4 words, e.g. 'Follow for more'"
+              }
+            },
+            "required": [
+              "type",
+              "narration",
+              "emphasis",
+              "headline",
+              "cta"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "description": "Ordered scenes. First must be 'hook', last must be 'outro'. 5-12 scenes."
+    }
+  },
+  "required": [
+    "metadata",
+    "tags",
+    "thumbnail_text",
+    "accent",
+    "scenes"
+  ],
+  "additionalProperties": false
+}

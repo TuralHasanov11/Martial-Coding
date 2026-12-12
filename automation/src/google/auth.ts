@@ -3,12 +3,13 @@ import type { AppConfig } from "../config";
 
 /**
  * Scopes:
- *  - drive: upload into the existing "Martial Coding/Videos" folder (the narrower
- *    drive.file scope cannot see folders the app did not create) and share files.
- *  - spreadsheets: read Resources, write Seen/Videos.
+ *  - drive.file: only files and folders this app created. Google blocks sign-in to
+ *    unverified apps that ask for the full "drive" scope, so the pipeline creates
+ *    its own folders (see DriveGateway.ensureAppFolder) instead of using hand-made ones.
+ *  - spreadsheets: read Resources, write Seen/Videos in the existing Sheet.
  */
 export const GOOGLE_SCOPES = [
-  "https://www.googleapis.com/auth/drive",
+  "https://www.googleapis.com/auth/drive.file",
   "https://www.googleapis.com/auth/spreadsheets",
 ];
 

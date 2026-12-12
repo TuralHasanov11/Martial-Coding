@@ -6,6 +6,7 @@ import { normalizeUrl, slugFromUrl } from "../sources/url";
 import { errorMessage, log } from "../util/log";
 import { formatLocalIso, localDate } from "../util/time";
 import { PIPELINE_VERSION } from "../google/sheet-schema";
+import { wordBudget } from "./produce";
 import type { PipelineContext } from "./context";
 
 export interface SourceOutcome {
@@ -100,7 +101,7 @@ async function pollOne(ctx: PipelineContext, row: ResourceRow, seen: Set<string>
     seenRows.push({ post_url: post.url, source_name: source.name, post_title: post.title, first_seen_at: stamp, seeded: "FALSE", video_id: videoId });
     videoRows.push({
       video_id: videoId,
-      status: "queued",
+      status: "awaiting_storyboard",
       source_name: source.name,
       source_url: source.url,
       post_url: post.url,
@@ -117,6 +118,7 @@ async function pollOne(ctx: PipelineContext, row: ResourceRow, seen: Set<string>
   // Videos first: if the Seen write then fails, the next run still treats the post as
   // seen (pollSources also reads Videos), so nothing is lost and nothing is doubled.
   await ctx.videos.append(videoRows);
+  for (const r of videoRows) await enqueueStoryboardJob(ctx, r.video_id!, r.post_url!, r.post_title ?? "", source.name, stamp);
   await ctx.seen.append(seenRows);
   for (const r of seenRows) seen.add(r.post_url!);
 
@@ -142,13 +144,31 @@ export async function queueVideo(ctx: PipelineContext, url: string, sourceName =
   if (!postUrl) throw new Error(`Not a valid URL: ${url}`);
   await Promise.all([ctx.seen.ensure(), ctx.videos.ensure()]);
   const existing = (await ctx.videos.readAll()).find((r) => normalizeUrl(r.data.post_url) === postUrl);
-  if (existing) return existing.data.video_id;
+  if (existing) {
+    // A row whose queue job went missing would wait forever; enqueue never overwrites a job.
+    const d = existing.data;
+    if (d.status !== "ready") await enqueueStoryboardJob(ctx, d.video_id, d.post_url, d.post_title, d.source_name, formatLocalIso(ctx.now()));
+    return d.video_id;
+  }
   const now = ctx.now();
   const stamp = formatLocalIso(now);
   const videoId = makeVideoId(postUrl, now);
   await ctx.videos.append([
-    { video_id: videoId, status: "queued", source_name: sourceName, source_url: "", post_url: postUrl, post_title: "", attempts: "0", detected_at: stamp, created_at: stamp, updated_at: stamp, pipeline_version: PIPELINE_VERSION },
+    { video_id: videoId, status: "awaiting_storyboard", source_name: sourceName, source_url: "", post_url: postUrl, post_title: "", attempts: "0", detected_at: stamp, created_at: stamp, updated_at: stamp, pipeline_version: PIPELINE_VERSION },
   ]);
+  await enqueueStoryboardJob(ctx, videoId, postUrl, "", sourceName, stamp);
   await ctx.seen.append([{ post_url: postUrl, source_name: sourceName, post_title: "", first_seen_at: stamp, seeded: "FALSE", video_id: videoId }]);
   return videoId;
+}
+
+/** Hands a new post to the daily Claude scheduled task (metadata only, never the article text). */
+async function enqueueStoryboardJob(ctx: PipelineContext, videoId: string, postUrl: string, title: string, sourceName: string, stamp: string): Promise<void> {
+  await ctx.queue.enqueue({
+    video_id: videoId,
+    post_url: postUrl,
+    post_title: title,
+    source_name: sourceName,
+    max_words: wordBudget(ctx.config.MAX_VIDEO_SECONDS),
+    queued_at: stamp,
+  });
 }

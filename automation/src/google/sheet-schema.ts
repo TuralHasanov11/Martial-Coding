@@ -84,10 +84,11 @@ export type ResourceRow = Record<ResourceColumn, string>;
 export type SeenRow = Record<SeenColumn, string>;
 export type VideoRow = Record<VideoColumn, string>;
 
-export const VIDEO_STATUS = ["queued", "rendering", "ready", "failed"] as const;
+/** awaiting_storyboard: waiting for the daily Claude task; needs_rewrite: sent back with feedback. */
+export const VIDEO_STATUS = ["awaiting_storyboard", "needs_rewrite", "rendering", "ready", "failed"] as const;
 export type VideoStatus = (typeof VIDEO_STATUS)[number];
 
-export const PIPELINE_VERSION = "1.0.0";
+export const PIPELINE_VERSION = "2.0.0";
 
 /** Languages of the per-video YouTube title and description (the video itself is English). */
 export const METADATA_LANGUAGES = ["en", "de", "ru", "tr", "az"] as const;

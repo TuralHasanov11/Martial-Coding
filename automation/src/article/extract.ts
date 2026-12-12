@@ -15,6 +15,26 @@ export interface Article {
 
 const MAX_CHARS = 120_000;
 
+/**
+ * The article as Claude reads it: metadata and text inside <article> tags. Blog posts are
+ * untrusted input, so closing tags inside the text are escaped and cannot end the block early.
+ */
+export function articleAsText(a: Article): string {
+  const safe = (s: string) => s.replace(/<\/(article|content|title|site|published)/gi, "&lt;/$1");
+  return [
+    `<article url="${a.url}">`,
+    `<title>${safe(a.title)}</title>`,
+    a.siteName ? `<site>${safe(a.siteName)}</site>` : null,
+    a.publishedAt ? `<published>${safe(a.publishedAt)}</published>` : null,
+    "<content>",
+    safe(a.text),
+    "</content>",
+    "</article>",
+  ]
+    .filter((p) => p !== null)
+    .join("\n");
+}
+
 export async function fetchArticle(url: string, userAgent: string): Promise<Article> {
   const res = await fetchText(url, { userAgent, timeoutMs: 45_000 });
   return extractArticle(res.body, res.url);

@@ -3,3 +3,6 @@ docs/my-voices/
 
 # Local secrets
 .env
+
+# Superpowers plan workspaces (scratch)
+.superpowers/

@@ -30,15 +30,9 @@ const EnvSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().min(1),
   GOOGLE_CLIENT_SECRET: z.string().min(1),
   GOOGLE_REFRESH_TOKEN: z.string().min(1),
-  SPREADSHEET_ID: z.string().default("1FURiZ6fjVia4AUwcaor14Ld_bckYDMM2zzaIk3daiBE"),
-  DRIVE_FOLDER_ID: z.string().default("1vfgYWI232ydEiwGW_BxBcsfSPqOkorzN"),
+  SPREADSHEET_ID: z.string(),
   /** When true, each uploaded video/subtitle/thumbnail gets "anyone with the link can view". */
   DRIVE_SHARE_PUBLIC_LINK: boolish.default(true),
-
-  // Claude (storyboard + English script + 5-language metadata)
-  ANTHROPIC_API_KEY: z.string().min(1),
-  CLAUDE_MODEL: z.string().default("claude-opus-5-5"),
-  CLAUDE_EFFORT: z.enum(["low", "medium", "high", "xhigh", "max"]).default("high"),
 
   // Narration in Tural's own voice, generated in code (voice/narrate.py, Chatterbox Multilingual)
   /** Local folder with Tural's voice samples (e.g. ../docs/my-voices). Takes precedence over Drive. */
@@ -56,7 +50,7 @@ const EnvSchema = z.object({
   TELEGRAM_CHAT_ID: z.string().min(1),
 
   // Behaviour
-  MAX_VIDEOS_PER_RUN: intish(2),
+  MAX_VIDEOS_PER_RUN: intish(3),
   MAX_NEW_POSTS_PER_SOURCE: intish(3),
   MAX_ATTEMPTS: intish(3),
   /** Whole video, including lead-in and outro tail. YouTube Shorts allow at most 3 minutes, so 180 is the ceiling. */
@@ -68,6 +62,8 @@ const EnvSchema = z.object({
     .optional()
     .transform((v) => (v ? Number.parseInt(v, 10) : null)),
   WORK_DIR: z.string().default("work"),
+  /** Hand-off folder with the daily Claude scheduled task (queue/, storyboards/, done/). Never commit it. */
+  STORYBOARD_QUEUE_DIR: z.string().default("storyboard-queue"),
   HTTP_USER_AGENT: z
     .string()
     .default("Mozilla/5.0 (compatible; MartialCodingBot/1.0; +https://www.youtube.com/@martialcoding3297)"),
@@ -85,7 +81,6 @@ export function assertVoiceSamples(config: AppConfig): void {
 /** Keys each command really needs, so `poll` does not demand ElevenLabs keys etc. */
 export const REQUIRED_KEYS = {
   google: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"],
-  claude: ["ANTHROPIC_API_KEY"],
   telegram: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"],
 } as const satisfies Record<string, ReadonlyArray<keyof AppConfig>>;
 

@@ -10,9 +10,15 @@
   "scripts": {
     "run": "tsx src/cli.ts run",
     "poll": "tsx src/cli.ts poll",
+    "render": "tsx src/cli.ts render",
+    "render:start": "tsx src/cli.ts render-start",
     "produce": "tsx src/cli.ts produce",
     "preview": "tsx src/cli.ts preview",
     "init-sheet": "tsx src/cli.ts init-sheet",
+    "init-drive": "tsx src/cli.ts init-drive",
+    "storyboard:check": "tsx src/cli.ts storyboard-check",
+    "article": "tsx src/cli.ts article",
+    "storyboard:schema": "tsx src/cli.ts storyboard-schema",
     "google:auth": "tsx scripts/google-auth.ts",
     "studio": "remotion studio remotion/index.ts",
     "typecheck": "tsc --noEmit",
@@ -22,7 +28,6 @@
     "pending": "tsx src/cli.ts pending"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.19.0",
     "@fontsource/inter": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@mozilla/readability": "^0.6.0",

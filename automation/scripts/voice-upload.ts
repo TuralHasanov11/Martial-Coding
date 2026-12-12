@@ -1,6 +1,6 @@
 /**
  * One-time: copies Tural's voice samples into a PRIVATE Drive folder
- * ("Martial Coding/Voice samples") so cloud runners can fetch them without the
+ * ("Voice samples", created by the app) so cloud runners can fetch them without the
  * files ever being committed to the public repository.
  *
  *   npm run voice:upload -- [samples-dir]      (default ../docs/my-voices)
@@ -21,13 +21,12 @@ async function main(): Promise<void> {
   const config = loadConfig(process.env, ["google"]);
   const dir = path.resolve(process.argv[2] ?? path.join("..", "docs", "my-voices"));
   const drive = new DriveGateway(createGoogleAuth(config));
-  const root = await drive.parentOf(config.DRIVE_FOLDER_ID); // "Martial Coding"
-  const folder = await drive.ensureFolder(root, "Voice samples");
+  const { id: folder, url } = await drive.ensureAppFolder("voice-samples");
   for (const file of await listSamples(dir)) {
     await drive.uploadPlain(folder, file, MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream");
     console.log(`uploaded ${path.basename(file)}`);
   }
-  console.log(`\nDone. The folder stays private. Set:\n\n  VOICE_SAMPLES_DRIVE_FOLDER_ID=${folder}\n`);
+  console.log(`\nDone. The folder stays private (${url}); you can move it into "Martial Coding". Set:\n\n  VOICE_SAMPLES_DRIVE_FOLDER_ID=${folder}\n`);
 }
 
 main().catch((err) => {

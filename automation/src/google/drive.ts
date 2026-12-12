@@ -12,6 +12,23 @@ export interface UploadedFile {
 
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 
+/** Folders the app creates for itself, by role, with their default names. */
+export const APP_FOLDERS = {
+  videos: "Videos",
+  "voice-samples": "Voice samples",
+} as const;
+export type AppFolderRole = keyof typeof APP_FOLDERS;
+const APP_ROLE_KEY = "martial_role";
+
+/** Drive query for the app's folder with `role`, in any parent. */
+export function appFolderQuery(role: AppFolderRole): string {
+  return [
+    `mimeType = '${FOLDER_MIME}'`,
+    "trashed = false",
+    `appProperties has { key='${APP_ROLE_KEY}' and value='${escapeQuery(role)}' }`,
+  ].join(" and ");
+}
+
 /**
  * Thin Drive gateway. Every object the bot creates carries `appProperties.video_id`,
  * which makes uploads idempotent: a retried job finds and reuses what an earlier
@@ -93,21 +110,22 @@ export class DriveGateway {
     return out;
   }
 
-  async ensureFolder(parentId: string, name: string): Promise<string> {
-    const res = await this.api.files.list({
-      q: `'${escapeQuery(parentId)}' in parents and trashed = false and mimeType = '${FOLDER_MIME}' and name = '${escapeQuery(name)}'`,
-      fields: "files(id)",
-      pageSize: 1,
-    });
+  /**
+   * The app's own top-level folder for `role` ("Videos", "Voice samples"). With the
+   * drive.file scope the app can only see folders it created, so it finds its folder
+   * by a private app property, wherever Tural has moved it, and creates it at the
+   * top of My Drive when it does not exist yet.
+   */
+  async ensureAppFolder(role: AppFolderRole): Promise<{ id: string; url: string; created: boolean }> {
+    const res = await this.api.files.list({ q: appFolderQuery(role), fields: "files(id)", pageSize: 1, spaces: "drive" });
     const found = res.data.files?.[0]?.id;
-    if (found) return found;
-    const created = await this.api.files.create({ requestBody: { name, mimeType: FOLDER_MIME, parents: [parentId] }, fields: "id" });
-    return must(created.data.id, "Drive did not return a folder id");
-  }
-
-  async parentOf(fileId: string): Promise<string> {
-    const res = await this.api.files.get({ fileId, fields: "parents" });
-    return must(res.data.parents?.[0], "File has no parent folder");
+    if (found) return { id: found, url: folderUrl(found), created: false };
+    const created = await this.api.files.create({
+      requestBody: { name: APP_FOLDERS[role], mimeType: FOLDER_MIME, appProperties: { [APP_ROLE_KEY]: role } },
+      fields: "id",
+    });
+    const id = must(created.data.id, "Drive did not return a folder id");
+    return { id, url: folderUrl(id), created: true };
   }
 
   /** Uploads a small file without app properties (voice samples). Skips files that already exist by name. */

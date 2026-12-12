@@ -1,9 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { sampleStoryboard } from "../remotion/sample";
 import { buildTimeline, srtTime, toCaptions, toSrt, wordKey } from "../src/captions/timeline";
-import { formatAlert, formatVideoReady } from "../src/notify/telegram";
+import { formatAlert, type FormattedMessage, TelegramNotifier } from "../src/notify/telegram";
 import { type Scene, StoryboardSchema, totalNarrationWords } from "../src/storyboard/schema";
 import { pickReferences } from "../src/tts/narrator";
+
+// Replace only the network client: the notifier's private formatting runs for real,
+// and the tests read the message it would have sent.
+const { sendMessage } = vi.hoisted(() => ({ sendMessage: vi.fn(async (_req: unknown) => ({})) }));
+vi.mock("node-telegram-bot-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node-telegram-bot-api")>()),
+  Api: class {
+    sendMessage = sendMessage;
+  },
+}));
 
 describe("buildTimeline", () => {
   const words = [
@@ -89,18 +99,33 @@ describe("pickReferences", () => {
 });
 
 describe("telegram", () => {
-  const msg = formatVideoReady({
-    title: "Haiku <5.5>",
-    sourceName: "Claude Resources",
-    postUrl: "https://x.dev/p?a=1&b=2",
-    durationSec: 95.4,
-    viewUrl: "https://drive.google.com/file/d/ID/view",
-    downloadUrl: "https://drive.google.com/uc?export=download&id=ID",
-    folderUrl: "https://drive.google.com/drive/folders/F",
-    panelUrl: "https://drive.google.com/drive/folders/P",
-    sheetUrl: "https://docs.google.com/spreadsheets/d/S",
+  let request: FormattedMessage & { chat_id: string; link_preview_options: { is_disabled: boolean } };
+  let msg: FormattedMessage;
+  let sends = 0;
+  beforeAll(async () => {
+    sendMessage.mockClear();
+    await new TelegramNotifier({ token: "token", chatId: "42" }).videoReceived({
+      title: "Haiku <5.5>",
+      sourceName: "Claude Resources",
+      postUrl: "https://x.dev/p?a=1&b=2",
+      durationSec: 95.4,
+      viewUrl: "https://drive.google.com/file/d/ID/view",
+      downloadUrl: "https://drive.google.com/uc?export=download&id=ID",
+      folderUrl: "https://drive.google.com/drive/folders/F",
+      panelUrl: "https://drive.google.com/drive/folders/P",
+      sheetUrl: "https://docs.google.com/spreadsheets/d/S",
+    });
+    sends = sendMessage.mock.calls.length;
+    request = sendMessage.mock.calls[0]![0] as typeof request;
+    msg = request;
   });
   const span = (e: { offset: number; length: number }) => msg.text.slice(e.offset, e.offset + e.length);
+
+  it("sends one message to the configured chat without link previews", () => {
+    expect(sends).toBe(1);
+    expect(request.chat_id).toBe("42");
+    expect(request.link_preview_options).toEqual({ is_disabled: true });
+  });
 
   it("keeps titles verbatim and formats them with entities instead of HTML", () => {
     expect(msg.text).toContain("New video ready!");

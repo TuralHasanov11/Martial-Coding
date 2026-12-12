@@ -3,6 +3,7 @@ import { columnLetter, parseBool, VIDEO_COLUMNS, type VideoRow } from "../src/go
 import type { StoredRow } from "../src/google/sheets";
 import { makeVideoId, planSource } from "../src/pipeline/poll";
 import { pendingRows, WORDS_PER_SECOND, wordBudget } from "../src/pipeline/produce";
+import { lockIsActive } from "../src/pipeline/render-lock";
 import type { DiscoveredPost } from "../src/sources/types";
 import { formatLocalIso, localDate } from "../src/util/time";
 
@@ -47,16 +48,33 @@ describe("pendingRows", () => {
     data: { ...(Object.fromEntries(VIDEO_COLUMNS.map((c) => [c, ""])) as VideoRow), ...patch },
   });
 
-  it("picks queued rows, retryable failures and stuck renders, in sheet order", () => {
+  it("picks rows with a storyboard: waiting, rewritten, retryable failures and stuck renders, in sheet order", () => {
     const rows = [
-      row(5, { video_id: "queued", status: "queued" }),
+      row(5, { video_id: "waiting", status: "awaiting_storyboard" }),
+      row(8, { video_id: "no-storyboard", status: "awaiting_storyboard" }),
+      row(9, { video_id: "rewritten", status: "needs_rewrite", attempts: "1" }),
+      row(10, { video_id: "rewrite-pending", status: "needs_rewrite", attempts: "1" }),
       row(2, { video_id: "failed-retry", status: "failed", attempts: "1" }),
       row(3, { video_id: "failed-final", status: "failed", attempts: "3" }),
       row(4, { video_id: "ready", status: "ready" }),
       row(6, { video_id: "stuck", status: "rendering", attempts: "1", updated_at: "2026-12-09T04:00:00+01:00" }),
       row(7, { video_id: "busy", status: "rendering", attempts: "1", updated_at: "2026-12-09T12:30:00+01:00" }),
     ];
-    expect(pendingRows(rows, 3, now).map((r) => r.data.video_id)).toEqual(["failed-retry", "queued", "stuck"]);
+    const has = (id: string) => !["no-storyboard", "rewrite-pending"].includes(id);
+    expect(pendingRows(rows, 3, now, has).map((r) => r.data.video_id)).toEqual(["failed-retry", "waiting", "stuck", "rewritten"]);
+  });
+
+  it("checks the status before the storyboard, so hand-edited rows with odd ids never break a run", () => {
+    const rows = [row(2, { video_id: "", status: "" }), row(3, { video_id: "../x", status: "ready" })];
+    const explode = () => {
+      throw new Error("must not be called");
+    };
+    expect(pendingRows(rows, 3, now, explode)).toEqual([]);
+  });
+
+  it("never picks a failed row whose storyboard is gone", () => {
+    const rows = [row(2, { video_id: "f", status: "failed", attempts: "1" })];
+    expect(pendingRows(rows, 3, now, () => false)).toEqual([]);
   });
 });
 
@@ -84,5 +102,17 @@ describe("sheet helpers", () => {
     expect(formatLocalIso(new Date("2026-12-09T21:43:15Z"), "Europe/Berlin")).toBe("2026-12-09T22:43:15+01:00");
     expect(formatLocalIso(new Date("2026-07-01T10:00:00Z"), "Europe/Berlin")).toBe("2026-07-01T12:00:00+02:00");
     expect(localDate(new Date("2026-12-31T23:30:00Z"), "Europe/Berlin")).toBe("2027-01-01");
+  });
+});
+
+describe("lockIsActive", () => {
+  const now = new Date("2026-12-11T12:00:00Z");
+  const hoursAgo = (h: number) => now.getTime() - h * 3600_000;
+  it("treats a missing lock as free and a recent one as held", () => {
+    expect(lockIsActive(null, now)).toBe(false);
+    expect(lockIsActive(hoursAgo(5), now)).toBe(true);
+  });
+  it("ignores a lock left by a crashed render after 6 hours", () => {
+    expect(lockIsActive(hoursAgo(6) - 60_000, now)).toBe(false);
   });
 });

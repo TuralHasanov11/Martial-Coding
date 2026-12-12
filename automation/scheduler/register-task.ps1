@@ -1,3 +1,5 @@
+# NOT ACTIVE: kept for possible later use. The Claude desktop scheduled task runs the pipeline now
+# (see docs/adr/0014-storyboards-by-claude-desktop-scheduled-task.md).
 <#
 .SYNOPSIS
   Registers (or removes) the hourly Windows scheduled task for the Martial Coding pipeline.

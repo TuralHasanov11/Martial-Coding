@@ -4,11 +4,11 @@ import { type Article, fetchArticle } from "../article/extract";
 import { writeSoundDesign } from "../audio/sound-design";
 import { buildTimeline, type Timeline, toSrt } from "../captions/timeline";
 import { assertVoiceSamples } from "../config";
-import { folderUrl } from "../google/drive";
 import { PIPELINE_VERSION, type VideoRow } from "../google/sheet-schema";
 import type { StoredRow } from "../google/sheets";
 import { renderVideo } from "../render/render";
-import { StoryboardWriter } from "../storyboard/generate";
+import { checkStoryboard } from "../storyboard/check";
+import { MAX_FAILED_RUNS } from "../storyboard/queue";
 import type { Storyboard } from "../storyboard/schema";
 import { narrate, type NarrationResult } from "../tts/narrator";
 import { slugFromUrl } from "../sources/url";
@@ -25,13 +25,25 @@ export function wordBudget(maxSeconds: number): number {
   return Math.max(60, Math.floor((maxSeconds - OVERHEAD_SECONDS) * WORDS_PER_SECOND));
 }
 
-/** Rows that should be (re)tried now: queued, failed with attempts left, or stuck in rendering for > 6 h. */
-export function pendingRows(rows: Array<StoredRow<VideoRow>>, maxAttempts: number, now: Date): Array<StoredRow<VideoRow>> {
+/**
+ * Rows to render now, in sheet order. Only rows whose storyboard file exists (written by the
+ * Claude scheduled task) qualify: waiting or rewritten ones, failures with attempts left, and
+ * renders stuck for more than 6 h.
+ */
+export function pendingRows(
+  rows: Array<StoredRow<VideoRow>>,
+  maxAttempts: number,
+  now: Date,
+  hasStoryboard: (videoId: string) => boolean,
+): Array<StoredRow<VideoRow>> {
   const attempts = (r: VideoRow) => Number.parseInt(r.attempts || "0", 10) || 0;
   return rows
     .filter(({ data }) => {
-      if (data.status === "queued") return true;
-      if (data.status === "failed") return attempts(data) < maxAttempts;
+      // Status first: rows edited by hand may carry ids that are not valid file names.
+      if (!["awaiting_storyboard", "needs_rewrite", "failed", "rendering"].includes(data.status)) return false;
+      if (!hasStoryboard(data.video_id)) return false;
+      if (data.status === "awaiting_storyboard") return true;
+      if (data.status === "needs_rewrite" || data.status === "failed") return attempts(data) < maxAttempts;
       if (data.status === "rendering") {
         const updated = Date.parse(data.updated_at);
         return Number.isFinite(updated) && now.getTime() - updated > 6 * 3600_000 && attempts(data) < maxAttempts;
@@ -49,6 +61,12 @@ export function pendingRows(rows: Array<StoredRow<VideoRow>>, maxAttempts: numbe
 export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow>): Promise<void> {
   const { config } = ctx;
   const v = row.data;
+  const job = await ctx.queue.job(v.video_id);
+  const raw = await ctx.queue.storyboardRaw(v.video_id);
+  if (!job || raw === null) {
+    log.warn("Skipping video: its queue job or storyboard file is missing", { videoId: v.video_id, job: !!job, storyboard: raw !== null });
+    return;
+  }
   const attempts = (Number.parseInt(v.attempts || "0", 10) || 0) + 1;
   const started = Date.now();
   const update = (patch: Partial<VideoRow>) => ctx.videos.update(row.rowNumber, { ...patch, updated_at: formatLocalIso(ctx.now()) });
@@ -59,42 +77,48 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
   const outDir = path.join(workDir, "out");
   await mkdir(publicDir, { recursive: true });
 
+  /** Sends the storyboard back to the Claude task with feedback, or fails for good on the last attempt. */
+  const sendBack = async (feedback: string, maxWords: number) => {
+    // Always hand the feedback to Claude, also on the last attempt: a manual `produce <id>` then recovers.
+    await ctx.queue.reject(v.video_id, feedback, maxWords);
+    if (attempts >= config.MAX_ATTEMPTS) throw new Error(feedback);
+    await update({ status: "needs_rewrite", error: feedback.slice(0, 1000), render_seconds: ((Date.now() - started) / 1000).toFixed(0) });
+    log.warn("Storyboard sent back for a rewrite", { videoId: v.video_id, attempt: attempts, feedback });
+  };
+
   try {
     assertVoiceSamples(config);
     log.info("Producing video", { videoId: v.video_id, attempt: attempts });
 
-    const article = await fetchArticle(v.post_url, config.HTTP_USER_AGENT);
-    const writer = new StoryboardWriter(config);
-    const samplesDir = await resolveSamples(ctx, workDir);
+    // Re-check: the file was written outside this process and is never trusted blindly.
+    const checked = checkStoryboard(raw, job);
+    if (!checked.ok) return await sendBack(checked.problems.join("\n"), job.max_words);
+    const storyboard = checked.storyboard;
+    await writeFile(path.join(workDir, "storyboard.json"), JSON.stringify(storyboard, null, 2));
 
-    let maxWords = wordBudget(config.MAX_VIDEO_SECONDS);
-    let feedback: string | undefined;
-    let storyboard: Storyboard | null = null;
-    let narration: NarrationResult | null = null;
-    let model = "";
-    // Up to two passes: if the spoken narration overshoots the limit, rewrite shorter.
-    for (let pass = 1; pass <= 2; pass++) {
-      const result = await writer.write({ article, maxWords, feedback });
-      storyboard = result.storyboard;
-      model = result.model;
-      await writeFile(path.join(workDir, "storyboard.json"), JSON.stringify(storyboard, null, 2));
-      narration = await narrate(storyboard.scenes, {
-        python: config.PYTHON_BIN,
-        samplesDir,
-        style: config.VOICE_STYLE,
-        device: config.TTS_DEVICE,
-        whisperModel: config.WHISPER_MODEL,
-        workDir,
-        seed: hashToSeed(v.video_id),
-      });
-      if (narration.durationSeconds + OVERHEAD_SECONDS / 2 <= config.MAX_VIDEO_SECONDS) break;
+    // Only for the Sheet's title and date; the storyboard is already written.
+    const article = await fetchArticle(v.post_url, config.HTTP_USER_AGENT).catch((err: unknown) => {
+      log.warn("Could not fetch the article for its title and date", { videoId: v.video_id, error: errorMessage(err) });
+      return null;
+    });
+    const samplesDir = await resolveSamples(ctx, workDir);
+    const narration: NarrationResult = await narrate(storyboard.scenes, {
+      python: config.PYTHON_BIN,
+      samplesDir,
+      style: config.VOICE_STYLE,
+      device: config.TTS_DEVICE,
+      whisperModel: config.WHISPER_MODEL,
+      workDir,
+      seed: hashToSeed(v.video_id),
+    });
+    if (narration.durationSeconds + OVERHEAD_SECONDS / 2 > config.MAX_VIDEO_SECONDS) {
       const ratio = (config.MAX_VIDEO_SECONDS - OVERHEAD_SECONDS) / narration.durationSeconds;
-      maxWords = Math.floor(maxWords * ratio * 0.95);
-      feedback = `The narration ran ${narration.durationSeconds.toFixed(0)} s; it must fit in ${config.MAX_VIDEO_SECONDS - OVERHEAD_SECONDS} s. Keep the total under ${maxWords} words.`;
-      if (pass === 2) throw new Error(`Narration is ${narration.durationSeconds.toFixed(0)} s, over the ${config.MAX_VIDEO_SECONDS} s limit, even after a shorter rewrite`);
-      log.warn("Narration too long, rewriting shorter", { seconds: narration.durationSeconds, maxWords });
+      const maxWords = Math.floor(job.max_words * ratio * 0.95);
+      return await sendBack(
+        `The narration ran ${narration.durationSeconds.toFixed(0)} s; it must fit in ${config.MAX_VIDEO_SECONDS - OVERHEAD_SECONDS} s. Keep the total under ${maxWords} words.`,
+        maxWords,
+      );
     }
-    if (!storyboard || !narration) throw new Error("No storyboard or narration produced");
 
     const timeline: Timeline = buildTimeline({
       sceneCount: storyboard.scenes.length,
@@ -108,22 +132,23 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
     if (totalSeconds > config.MAX_VIDEO_SECONDS) {
       throw new Error(`Video would be ${totalSeconds.toFixed(1)} s, over the ${config.MAX_VIDEO_SECONDS} s Shorts limit`);
     }
-
     await copyFile(narration.wavPath, path.join(publicDir, "narration.wav"));
     await writeSoundDesign(path.join(publicDir, "sfx.wav"), storyboard.scenes, timeline, { seed: v.video_id, narrationPath: narration.wavPath });
     const srtPath = path.join(outDir, "subtitles.srt");
     await mkdir(outDir, { recursive: true });
     await writeFile(srtPath, toSrt(timeline.words), "utf8");
-    await writeFile(path.join(outDir, "storyboard.json"), JSON.stringify({ article: summarize(article), storyboard, timeline }, null, 2));
+    await writeFile(path.join(outDir, "storyboard.json"), JSON.stringify({ article: article ? summarize(article) : { url: v.post_url }, storyboard, timeline }, null, 2));
 
     const render = await renderVideo(
       { storyboard, timeline, narrationFile: "narration.wav", sfxFile: "sfx.wav", enable3d: true },
       { publicDir, outDir, gl: config.RENDER_GL, concurrency: config.RENDER_CONCURRENCY },
     );
 
-    // Publish to Drive: one folder per video inside "Martial Coding/Videos".
+    // Publish to Drive: one folder per video inside the app's own Videos folder.
     const folderName = `${localDate(ctx.now())} ${slugFromUrl(v.post_url)}`;
-    const folder = await ctx.drive.ensureVideoFolder(config.DRIVE_FOLDER_ID, folderName, v.video_id);
+    const videosFolder = await ctx.drive.ensureAppFolder("videos");
+    if (videosFolder.created) log.warn("Created a new Videos folder at the top of My Drive", { url: videosFolder.url });
+    const folder = await ctx.drive.ensureVideoFolder(videosFolder.id, folderName, v.video_id);
     const video = await ctx.drive.upload(folder.id, render.videoPath, "video.mp4", "video/mp4", v.video_id);
     const subs = await ctx.drive.upload(folder.id, srtPath, "subtitles.srt", "application/x-subrip", v.video_id);
     const thumb = await ctx.drive.upload(folder.id, render.thumbnailPath, "thumbnail.jpg", "image/jpeg", v.video_id);
@@ -135,8 +160,8 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
     const m = storyboard.metadata;
     await update({
       status: "ready",
-      post_title: v.post_title || article.title,
-      post_published_at: v.post_published_at || (article.publishedAt ? formatLocalIso(new Date(article.publishedAt)) : ""),
+      post_title: v.post_title || article?.title || "",
+      post_published_at: v.post_published_at || (article?.publishedAt ? formatLocalIso(new Date(article.publishedAt)) : ""),
       title_en: m.en.title,
       title_de: m.de.title,
       title_ru: m.ru.title,
@@ -153,7 +178,7 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
       fps: "30",
       voice_id: `my-voices: ${[...new Set(narration.references)].join(", ")}`,
       tts_model: narration.engine,
-      llm_model: model,
+      llm_model: "Claude desktop scheduled task",
       drive_folder_url: folder.url,
       video_view_url: video.viewUrl,
       video_download_url: video.downloadUrl,
@@ -165,7 +190,7 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
       pipeline_version: PIPELINE_VERSION,
     });
 
-    await ctx.telegram?.videoReady({
+    await ctx.telegram?.videoReceived({
       title: m.tr.title,
       sourceName: v.source_name,
       postUrl: v.post_url,
@@ -173,10 +198,11 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
       viewUrl: video.viewUrl,
       downloadUrl: video.downloadUrl,
       folderUrl: folder.url,
-      panelUrl: folderUrl(config.DRIVE_FOLDER_ID),
+      panelUrl: videosFolder.url,
       sheetUrl: sheetUrl(config.SPREADSHEET_ID),
     });
     log.info("Video ready", { videoId: v.video_id, seconds: render.durationSeconds.toFixed(1) });
+    await ctx.queue.complete(v.video_id);
     await rm(workDir, { recursive: true, force: true });
   } catch (err) {
     const message = errorMessage(err).slice(0, 1000);
@@ -187,6 +213,27 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
       await ctx.telegram?.alert(`Video failed after ${attempts} attempts`, `${v.post_title || v.post_url}\n${v.post_url}\n\n${message}`);
     }
     throw err;
+  }
+}
+
+/** `produce <id>` on a video that failed for good: start it over (Claude rewrites it on the next run). */
+export function manualRetryPatch(row: VideoRow): Partial<VideoRow> | null {
+  return row.status === "failed" ? { status: "awaiting_storyboard", attempts: "0", error: "" } : null;
+}
+
+/** Fails the videos whose storyboards Claude gave up on MAX_FAILED_RUNS days, and clears them from the queue. */
+export async function abandonStuckJobs(ctx: PipelineContext): Promise<void> {
+  const ids = await ctx.queue.abandoned();
+  if (ids.length === 0) return;
+  const rows = await ctx.videos.readAll();
+  for (const id of ids) {
+    const job = await ctx.queue.job(id);
+    const message = `Claude could not write a valid storyboard on ${MAX_FAILED_RUNS} days. Last problems: ${job?.feedback ?? "unknown"}`.slice(0, 1000);
+    const row = rows.find((r) => r.data.video_id === id);
+    if (row) await ctx.videos.update(row.rowNumber, { status: "failed", error: message, updated_at: formatLocalIso(ctx.now()) });
+    await ctx.telegram?.alert("Storyboard failed 3 days in a row", `${job?.post_title || job?.post_url || id}\n${job?.post_url ?? ""}\n\n${message}\n\nRetry with: npm run produce -- ${id}`);
+    await ctx.queue.complete(id);
+    log.error("Storyboard abandoned", { videoId: id });
   }
 }
 

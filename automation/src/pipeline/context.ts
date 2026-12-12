@@ -12,6 +12,7 @@ import {
 } from "../google/sheet-schema";
 import { SheetTable, sheetsApi } from "../google/sheets";
 import { TelegramNotifier } from "../notify/telegram";
+import { StoryboardQueue } from "../storyboard/queue";
 
 /** Composition root: every collaborator the pipeline needs, built once from config. */
 export interface PipelineContext {
@@ -20,6 +21,7 @@ export interface PipelineContext {
   seen: SheetTable<SeenColumn>;
   videos: SheetTable<VideoColumn>;
   drive: DriveGateway;
+  queue: StoryboardQueue;
   telegram: TelegramNotifier | null;
   now: () => Date;
 }
@@ -33,6 +35,7 @@ export function createContext(config: AppConfig, opts: { telegram: boolean }): P
     seen: new SheetTable(api, config.SPREADSHEET_ID, TABS.seen, SEEN_COLUMNS),
     videos: new SheetTable(api, config.SPREADSHEET_ID, TABS.videos, VIDEO_COLUMNS),
     drive: new DriveGateway(auth),
+    queue: new StoryboardQueue(config.STORYBOARD_QUEUE_DIR),
     telegram: opts.telegram ? new TelegramNotifier({ token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID }) : null,
     now: () => new Date(),
   };

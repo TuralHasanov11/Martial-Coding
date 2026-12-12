@@ -13,3 +13,14 @@ describe("MAX_VIDEO_SECONDS", () => {
     expect(() => loadConfig({ MAX_VIDEO_SECONDS: "29" }, [])).toThrow();
   });
 });
+
+describe("Claude", () => {
+  it("needs no Claude API key: storyboards come from the Claude desktop scheduled task", () => {
+    const config = loadConfig(
+      { GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b", GOOGLE_REFRESH_TOKEN: "c", TELEGRAM_BOT_TOKEN: "d", TELEGRAM_CHAT_ID: "e" },
+      ["google", "telegram"],
+    );
+    expect("ANTHROPIC_API_KEY" in config).toBe(false);
+    expect("CLAUDE_MODEL" in config).toBe(false);
+  });
+});

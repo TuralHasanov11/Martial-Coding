@@ -8,29 +8,37 @@ Turns new posts from tech blogs into English, vertical (9:16) YouTube Shorts of 
 - burned-in subtitles plus an `.srt` file
 - YouTube title and description in English, German, Russian, Turkish and Azerbaijani
 
-Every hour it checks the sources in the Sheet's **Resources** tab, makes videos for new posts, uploads them to
-Google Drive (`Martial Coding/Videos`), records them in the Sheet's **Videos** tab and sends a Telegram message
+Once a day a scheduled task in the Claude desktop app checks the sources in the Sheet's **Resources** tab, writes
+storyboards for new posts and starts the render, which makes the videos, uploads them to
+the app's own **Videos** folder in Google Drive, records them in the Sheet's **Videos** tab and sends a Telegram message
 with direct and panel links.
 
 ## How it works
 
 ```
-Resources tab ──► poll (RSS / HTML) ──► Seen tab + Videos row "queued"
-                                            │
-            produce ◄───────────────────────┘
-              1. fetch article text
-              2. Claude writes the storyboard (English narration + 5-language metadata)
-              3. Chatterbox speaks it in Tural's voice; Whisper times every word
-              4. sound design (DSP) synced to the same scene timing as the visuals
-              5. Remotion renders 1080x1920 MP4 + thumbnail
-              6. upload to Drive, fill the Videos row, Telegram message
+Claude desktop scheduled task, once a day (storyboard/scheduled-task.md)
+  (it runs only `node task.mjs poll | article <id> | check <id> | render-start`)
+  1. poll                    Resources tab ──► Seen tab + Videos row "awaiting_storyboard"
+                                               + storyboard-queue/queue/<video_id>.json
+  2. for each queued post:   article ──► Claude writes storyboards/<video_id>.json
+                             (English narration + 5-language metadata), check until OK
+  3. render-start            starts the render in the background, then the task ends
+
+npm run render (background)
+  1. check the storyboard again (invalid or too long ──► back to the queue with feedback, "needs_rewrite")
+  2. Chatterbox speaks it in Tural's voice; Whisper times every word
+  3. sound design (DSP) synced to the same scene timing as the visuals
+  4. Remotion renders 1080x1920 MP4 + thumbnail
+  5. upload to Drive, fill the Videos row, Telegram message
 ```
 
 - **First scan of a source only marks its posts as seen.** No videos are made for posts that existed before.
   This also applies to any source you add to the Resources tab later.
 - If a page redesign makes many posts look new, at most `MAX_NEW_POSTS_PER_SOURCE` (3) are queued and you get a
   Telegram warning; the rest are marked as seen.
-- A failed video is retried on the next runs, up to `MAX_ATTEMPTS` (3). The last failure sends a Telegram alert.
+- A failed or rewritten video is retried on the next runs, up to `MAX_ATTEMPTS` (3). The last failure sends a
+  Telegram alert.
+- There is no Claude API key and no API bill: Claude's work runs on your Pro plan, one task run a day.
 
 ## The Sheet
 
@@ -68,13 +76,19 @@ cp .env.example .env      # Windows: copy .env.example .env
    the printed value in `.env` as `GOOGLE_REFRESH_TOKEN`.
 6. Run `npm run init-sheet`. It creates the Seen tab, writes the column headers and fills Resources with the
    four default sources if that tab is empty.
+7. Run `npm run init-drive`. It creates a **Videos** folder at the top of your My Drive and prints its link.
+   Drag it into the "Martial Coding" folder if you like; the pipeline finds it wherever it is.
 
-The full `drive` scope is requested because the pipeline uploads into a folder you created yourself.
+The pipeline only asks for the `drive.file` scope: it can see the folders and files it created, nothing else in
+your Drive. Google blocks sign-in to unverified personal apps that ask for full Drive access, so a Videos folder
+you make by hand would not work. See `docs/adr/0013-drive-file-scope-and-app-owned-folders.md`.
 
-### 2. Claude
+### 2. Claude (scheduled task)
 
-Create an API key in the [Claude Console](https://console.anthropic.com/) and put it in `.env` as
-`ANTHROPIC_API_KEY`.
+No API key. Create the daily task in the Claude desktop app by following
+[`storyboard/scheduled-task.md`](storyboard/scheduled-task.md). The writing rules Claude follows are in
+[`storyboard/INSTRUCTIONS.md`](storyboard/INSTRUCTIONS.md); after changing the storyboard schema in code, run
+`npm run storyboard:schema` (a test fails until you do).
 
 ### 3. Your voice
 
@@ -82,7 +96,7 @@ The samples in `docs/my-voices/` are your voice. They are listed in `.gitignore`
 because the repository is public and anyone could clone your voice from them.
 
 - Local runs read them directly (`VOICE_SAMPLES_DIR=../docs/my-voices`).
-- For GitHub Actions, run `npm run voice:upload` once. It copies them to a private "Voice samples" folder in
+- For a cloud runner (the inactive GitHub Actions option), run `npm run voice:upload` once. It copies them to a private "Voice samples" folder that it creates in
   your Drive and prints `VOICE_SAMPLES_DRIVE_FOLDER_ID`.
 
 Python voice stack for local runs (CPU; skip the first line if you have an NVIDIA GPU and want CUDA PyTorch):
@@ -106,18 +120,23 @@ The first run downloads the Chatterbox and Whisper models from Hugging Face.
 ```bash
 npm run preview 5           # silent 5-second sample render to out/video.mp4 (no API calls)
 npm run poll                # first run: marks all current posts as seen, makes no videos
-npm run produce -- https://www.anthropic.com/claude-haiku-5-5   # one real video, end to end
+npm run produce -- https://www.anthropic.com/claude-haiku-5-5   # queues it; renders after the next Claude run
 ```
 
-## Running it every hour
+## Running it
 
-Pick one. Both keep running when your terminal is closed.
+The Claude desktop scheduled task is the only scheduler (see step 2 and ADR-0014). It runs once a day while the
+PC is awake and the Claude app is open; a missed run gets one catch-up when the app is open again. The render
+log is `automation/logs/render-YYYY-MM-DD.log`. On a desktop with a GPU, set `RENDER_GL=angle` in `.env`.
 
-### Option A (recommended): GitHub Actions
+The two options below were built earlier and are kept, inactive, for possible later use.
+
+### Option A: GitHub Actions (not in use, kept for later)
+
+> Not active. The workflow file is kept at `automation/scheduler/video-pipeline.yml`. To use it, move it to
+> `.github/workflows/` on the default branch (`main`). The rest of this section describes it as it would run.
 
 Runs on GitHub's servers, so it works while your PC is off. Actions minutes are free for public repositories.
-The workflow is `.github/workflows/video-pipeline.yml`; it must be on the default branch (`main`) for the
-schedule to run.
 
 Add these in **GitHub → repository → Settings → Secrets and variables → Actions → New repository secret**:
 
@@ -126,7 +145,6 @@ Add these in **GitHub → repository → Settings → Secrets and variables → 
 | `GOOGLE_CLIENT_ID` | from step 1 |
 | `GOOGLE_CLIENT_SECRET` | from step 1 |
 | `GOOGLE_REFRESH_TOKEN` | from step 1 |
-| `ANTHROPIC_API_KEY` | from step 2 |
 | `VOICE_SAMPLES_DRIVE_FOLDER_ID` | from `npm run voice:upload` |
 | `TELEGRAM_BOT_TOKEN` | from step 4 |
 | `TELEGRAM_CHAT_ID` | from step 4 |
@@ -147,7 +165,7 @@ The models are cached between runs.
 **Public logs:** anyone can read the logs of a public repository. GitHub hides the secrets above, and the code
 never prints tokens or private Drive links. Don't add `echo` steps that print environment values.
 
-### Option B: Windows Task Scheduler (on your PC)
+### Option B: Windows Task Scheduler (not in use, kept for later)
 
 Runs on your PC every hour, also when you are signed out, but only while the PC is on. Uses `automation\.env`
 and reads your voice samples from `docs\my-voices` directly.
@@ -164,17 +182,23 @@ powershell -ExecutionPolicy Bypass -File .\automation\scheduler\register-task.ps
 
 Logs go to `automation\logs\pipeline-YYYY-MM-DD.log`. On a desktop with a GPU, set `RENDER_GL=angle` in `.env`.
 
-Don't run both options at the same time against the same Sheet.
+Never run two schedulers at the same time against the same Sheet.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `npm run run` | The hourly job: poll, then produce waiting videos |
-| `npm run poll` | Only scan sources and queue new posts |
-| `npm run pending` | Print how many videos are waiting |
-| `npm run produce -- <post-url or video_id>` | Make one video now |
+| `npm run run` | Poll, then render the videos whose storyboards are ready (manual use) |
+| `npm run poll` | Scan sources and queue new posts for the Claude task |
+| `npm run article -- <video_id>` | Print a queued post's article text (used by the Claude task) |
+| `npm run storyboard:check -- <video_id>` | Check a storyboard file; prints `OK` or the problems |
+| `npm run storyboard:schema` | Regenerate `storyboard/storyboard.schema.json` from the code |
+| `npm run render` | Render waiting videos (one render at a time) |
+| `npm run render:start` | Start `render` in the background and return (used by the Claude task) |
+| `npm run pending` | Print how many videos are ready to render |
+| `npm run produce -- <post-url or video_id>` | Queue one post; renders it now if its storyboard exists |
 | `npm run init-sheet` | Create tabs and headers, fill default sources |
+| `npm run init-drive` | Create (or find) the app's Videos folder in Drive |
 | `npm run preview [seconds]` | Silent sample render, no API calls |
 | `npm run studio` | Open Remotion Studio with the sample storyboard |
 | `npm run google:auth` | Get the Google refresh token |
@@ -188,11 +212,10 @@ All settings are environment variables; see `.env.example` for the full list wit
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `MAX_VIDEO_SECONDS` | 60 | Length limit for the whole video (30 to 180). Tight Shorts keep viewers, so the default is a minute; 180 s is the YouTube Shorts maximum. The script is rewritten shorter if the narration runs long, and a video over the limit is never uploaded |
-| `MAX_VIDEOS_PER_RUN` | 2 | Videos produced per hourly run |
+| `MAX_VIDEOS_PER_RUN` | 3 | Videos rendered per run (the Claude task also writes at most 3 storyboards a day) |
 | `MAX_NEW_POSTS_PER_SOURCE` | 3 | Flood guard per source per run |
 | `VOICE_STYLE` | auto | Which of your 4 samples to use; `auto` picks per scene type |
 | `DRIVE_SHARE_PUBLIC_LINK` | true | Give each video "anyone with the link can view" so the links work from anywhere |
-| `CLAUDE_MODEL` | claude-opus-5-5 | Model that writes the storyboard |
 
 ## Video craft rules (enforced in code)
 

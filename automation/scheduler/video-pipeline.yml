@@ -1,4 +1,7 @@
-# Martial Coding video pipeline.
+# Martial Coding video pipeline: GitHub Actions version.
+#
+# NOT ACTIVE. This file is kept for possible later use (see docs/adr/0003). GitHub only runs
+# workflows from .github/workflows/ on the default branch; to use it again, move it there.
 #
 # Every hour: scan the sources listed in the Sheet's "Resources" tab, queue new posts,
 # and (only when something is waiting) produce English 9:16 Shorts, upload them to
