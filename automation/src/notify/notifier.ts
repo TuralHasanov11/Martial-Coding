@@ -23,4 +23,6 @@ export interface VideoReadyMessage {
   folderUrl: string;
   panelUrl: string;
   sheetUrl: string;
+  /** Names on redrawn product screens that the post's text does not contain. */
+  labelsToCheck: string[];
 }

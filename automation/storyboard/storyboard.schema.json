@@ -738,7 +738,7 @@
               },
               "code": {
                 "type": "string",
-                "description": "At most 10 short lines, max 34 characters per line, taken from or faithful to the article"
+                "description": "The article's own code, at most 10 short lines, max 34 characters per line. Copy it exactly and in order: you may leave lines out, change indentation and break a long line in two, nothing else"
               }
             },
             "required": [
@@ -994,6 +994,506 @@
               "emphasis",
               "heading",
               "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "screen"
+              },
+              "narration": {
+                "type": "string",
+                "description": "English voice-over for this scene, spoken by the narrator. Natural, casual, explanatory. Write numbers, units and symbols as spoken English words (e.g. 'seventy-five percent'), keep product names exactly as in the article."
+              },
+              "emphasis": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "1-3 exact words copied from this scene's narration that get stressed: highlighted in subtitles and hit by a sound accent."
+              },
+              "heading": {
+                "type": "string"
+              },
+              "app": {
+                "type": "string",
+                "description": "Product name in the window's title bar, e.g. 'VS Code'"
+              },
+              "sidebar": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "2-5 entries, max 2 words each"
+                      },
+                      "active": {
+                        "type": "string",
+                        "description": "The open entry; exactly one of `items`"
+                      }
+                    },
+                    "required": [
+                      "items",
+                      "active"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Navigation on the left, only when it helps to find the feature"
+              },
+              "elements": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "label"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Plain text or a section title, max 8 words"
+                        },
+                        "cue": {
+                          "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator names this part: it is then highlighted (clicked, opened, switched or typed). null for parts that are only there for context.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "text",
+                        "cue"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "input"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Text in the box, max 8 words"
+                        },
+                        "cue": {
+                          "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator names this part: it is then highlighted (clicked, opened, switched or typed). null for parts that are only there for context.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "text",
+                        "cue"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "button"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "max 4 words"
+                        },
+                        "cue": {
+                          "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator names this part: it is then highlighted (clicked, opened, switched or typed). null for parts that are only there for context.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "text",
+                        "cue"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "menu"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "What the closed menu shows, max 4 words"
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "2-5 options, max 4 words each"
+                        },
+                        "pick": {
+                          "type": "string",
+                          "description": "The option that gets highlighted; exactly one of `options`"
+                        },
+                        "cue": {
+                          "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator names this part: it is then highlighted (clicked, opened, switched or typed). null for parts that are only there for context.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "text",
+                        "options",
+                        "pick",
+                        "cue"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "toggle"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Setting name, max 6 words"
+                        },
+                        "on": {
+                          "type": "boolean",
+                          "description": "State after the cue"
+                        },
+                        "cue": {
+                          "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator names this part: it is then highlighted (clicked, opened, switched or typed). null for parts that are only there for context.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "text",
+                        "on",
+                        "cue"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "tabs"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "2-4 tab names, max 2 words each"
+                        },
+                        "active": {
+                          "type": "string",
+                          "description": "The open tab; exactly one of `items`"
+                        },
+                        "cue": {
+                          "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator names this part: it is then highlighted (clicked, opened, switched or typed). null for parts that are only there for context.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "items",
+                        "active",
+                        "cue"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "row"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "List or table row, max 5 words"
+                        },
+                        "detail": {
+                          "description": "Small text on the right, max 3 words",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "cue": {
+                          "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator names this part: it is then highlighted (clicked, opened, switched or typed). null for parts that are only there for context.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "text",
+                        "detail",
+                        "cue"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "message"
+                        },
+                        "from": {
+                          "type": "string",
+                          "enum": [
+                            "user",
+                            "ai"
+                          ]
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Chat message, max 14 words"
+                        },
+                        "cue": {
+                          "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator names this part: it is then highlighted (clicked, opened, switched or typed). null for parts that are only there for context.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "from",
+                        "text",
+                        "cue"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "terminal"
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "1-4 lines, max 34 characters each"
+                        },
+                        "cue": {
+                          "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator names this part: it is then highlighted (clicked, opened, switched or typed). null for parts that are only there for context.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "lines",
+                        "cue"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "description": "1-6 parts of the product's screen, top to bottom: only what the viewer needs to find and understand the feature. 1-3 of them have a cue."
+              }
+            },
+            "required": [
+              "type",
+              "narration",
+              "emphasis",
+              "heading",
+              "app",
+              "sidebar",
+              "elements"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "diagram"
+              },
+              "narration": {
+                "type": "string",
+                "description": "English voice-over for this scene, spoken by the narrator. Natural, casual, explanatory. Write numbers, units and symbols as spoken English words (e.g. 'seventy-five percent'), keep product names exactly as in the article."
+              },
+              "emphasis": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "1-3 exact words copied from this scene's narration that get stressed: highlighted in subtitles and hit by a sound accent."
+              },
+              "heading": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "description": "max 3 words, unique in the diagram"
+                      },
+                      "icon": {
+                        "type": "string",
+                        "enum": [
+                          "Bot",
+                          "Brain",
+                          "Sparkles",
+                          "Zap",
+                          "Rocket",
+                          "Gauge",
+                          "Timer",
+                          "Clock",
+                          "Code",
+                          "Terminal",
+                          "Braces",
+                          "GitBranch",
+                          "GitPullRequest",
+                          "Bug",
+                          "Wrench",
+                          "Settings",
+                          "Cpu",
+                          "Server",
+                          "Database",
+                          "Cloud",
+                          "Layers",
+                          "Boxes",
+                          "Package",
+                          "Puzzle",
+                          "Shield",
+                          "ShieldCheck",
+                          "Lock",
+                          "KeyRound",
+                          "Eye",
+                          "Search",
+                          "Globe",
+                          "Network",
+                          "MessageSquare",
+                          "FileText",
+                          "BookOpen",
+                          "GraduationCap",
+                          "Lightbulb",
+                          "Target",
+                          "TrendingUp",
+                          "TrendingDown",
+                          "BarChart3",
+                          "PieChart",
+                          "DollarSign",
+                          "Coins",
+                          "Percent",
+                          "Scale",
+                          "Users",
+                          "Building2",
+                          "Workflow",
+                          "Bolt",
+                          "CheckCircle2",
+                          "XCircle",
+                          "AlertTriangle",
+                          "Star",
+                          "Trophy",
+                          "Flame",
+                          "Download",
+                          "Upload",
+                          "Link",
+                          "Smartphone",
+                          "Monitor",
+                          "Laptop",
+                          "Image",
+                          "Mic"
+                        ]
+                      },
+                      "cue": {
+                        "type": "string",
+                        "description": "1-2 words copied exactly from this scene's narration, at the moment the narrator starts talking about this item. The item appears on screen when that word is spoken. Items are named in order."
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "icon",
+                      "cue"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "description": "1-4 rows of 1-3 boxes (2 to 7 boxes in all), top to bottom. With 4 rows, at most 2 boxes per row."
+              },
+              "arrows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Box labels. Arrows only join boxes next to each other in a row, or in two rows that follow each other."
+              }
+            },
+            "required": [
+              "type",
+              "narration",
+              "emphasis",
+              "heading",
+              "rows",
+              "arrows"
             ],
             "additionalProperties": false
           },

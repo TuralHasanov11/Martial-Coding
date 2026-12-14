@@ -110,7 +110,7 @@ const CodeScene = z.object({
   ...base,
   heading: z.string(),
   language: z.string().describe("e.g. csharp, typescript, python, bash, json"),
-  code: z.string().describe("At most 10 short lines, max 34 characters per line, taken from or faithful to the article"),
+  code: z.string().describe("The article's own code, at most 10 short lines, max 34 characters per line. Copy it exactly and in order: you may leave lines out, change indentation and break a long line in two, nothing else"),
 });
 
 const StepsScene = z.object({
@@ -125,6 +125,68 @@ const IconGridScene = z.object({
   ...base,
   heading: z.string(),
   items: z.array(z.object({ icon: IconSchema, label: z.string().describe("max 3 words"), cue })).describe("3-6 items"),
+});
+
+const elementCue = z
+  .string()
+  .nullable()
+  .describe(
+    "1-2 words copied exactly from this scene's narration, at the moment the narrator names this part: it is then highlighted (clicked, opened, switched or typed). null for parts that are only there for context.",
+  );
+
+const ScreenElementSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("label"), text: z.string().describe("Plain text or a section title, max 8 words"), cue: elementCue }),
+  z.object({ type: z.literal("input"), text: z.string().describe("Text in the box, max 8 words"), cue: elementCue }),
+  z.object({ type: z.literal("button"), text: z.string().describe("max 4 words"), cue: elementCue }),
+  z.object({
+    type: z.literal("menu"),
+    text: z.string().describe("What the closed menu shows, max 4 words"),
+    options: z.array(z.string()).describe("2-5 options, max 4 words each"),
+    pick: z.string().describe("The option that gets highlighted; exactly one of `options`"),
+    cue: elementCue,
+  }),
+  z.object({ type: z.literal("toggle"), text: z.string().describe("Setting name, max 6 words"), on: z.boolean().describe("State after the cue"), cue: elementCue }),
+  z.object({
+    type: z.literal("tabs"),
+    items: z.array(z.string()).describe("2-4 tab names, max 2 words each"),
+    active: z.string().describe("The open tab; exactly one of `items`"),
+    cue: elementCue,
+  }),
+  z.object({
+    type: z.literal("row"),
+    text: z.string().describe("List or table row, max 5 words"),
+    detail: z.string().nullable().describe("Small text on the right, max 3 words"),
+    cue: elementCue,
+  }),
+  z.object({ type: z.literal("message"), from: z.enum(["user", "ai"]), text: z.string().describe("Chat message, max 14 words"), cue: elementCue }),
+  z.object({ type: z.literal("terminal"), lines: z.array(z.string()).describe("1-4 lines, max 34 characters each"), cue: elementCue }),
+]);
+export type ScreenElement = z.infer<typeof ScreenElementSchema>;
+
+const ScreenScene = z.object({
+  type: z.literal("screen"),
+  ...base,
+  heading: z.string(),
+  app: z.string().describe("Product name in the window's title bar, e.g. 'VS Code'"),
+  sidebar: z
+    .object({ items: z.array(z.string()).describe("2-5 entries, max 2 words each"), active: z.string().describe("The open entry; exactly one of `items`") })
+    .nullable()
+    .describe("Navigation on the left, only when it helps to find the feature"),
+  elements: z
+    .array(ScreenElementSchema)
+    .describe("1-6 parts of the product's screen, top to bottom: only what the viewer needs to find and understand the feature. 1-3 of them have a cue."),
+});
+
+const DiagramScene = z.object({
+  type: z.literal("diagram"),
+  ...base,
+  heading: z.string(),
+  rows: z
+    .array(z.array(z.object({ label: z.string().describe("max 3 words, unique in the diagram"), icon: IconSchema, cue })))
+    .describe("1-4 rows of 1-3 boxes (2 to 7 boxes in all), top to bottom. With 4 rows, at most 2 boxes per row."),
+  arrows: z
+    .array(z.object({ from: z.string(), to: z.string() }))
+    .describe("Box labels. Arrows only join boxes next to each other in a row, or in two rows that follow each other."),
 });
 
 const OutroScene = z.object({
@@ -144,6 +206,8 @@ export const SceneSchema = z.discriminatedUnion("type", [
   CodeScene,
   StepsScene,
   IconGridScene,
+  ScreenScene,
+  DiagramScene,
   OutroScene,
 ]);
 export type Scene = z.infer<typeof SceneSchema>;
@@ -204,9 +268,89 @@ export const StoryboardSchema = StoryboardWireSchema.superRefine((sb, ctx) => {
       if (long) issue(`code line longer than ${MAX_CODE_LINE_CHARS} characters: "${long}"`, p);
     }
     if ("callouts" in s && s.callouts.length > 3) issue("at most 3 callouts", p);
+    if (s.type === "screen") for (const problem of screenProblems(s)) issue(problem, p);
+    if (s.type === "diagram") for (const problem of diagramProblems(s)) issue(problem, p);
   });
   if (countWords(sb.thumbnail_text) > 6) issue("thumbnail_text must be 2-4 words", ["thumbnail_text"]);
 });
+
+/** Tallest screen that still fits above the subtitles at a readable size, in rows. */
+const MAX_SCREEN_ROWS = 8;
+
+/** Height of one screen element in rows, with menus counted open. */
+export function elementRows(e: ScreenElement): number {
+  switch (e.type) {
+    case "menu":
+      return e.cue ? 1.3 + 0.75 * e.options.length : 1;
+    case "message":
+      return 0.6 + 0.5 * Math.ceil(e.text.length / 30);
+    case "terminal":
+      return 0.5 + 0.6 * e.lines.length;
+    case "label":
+      return 0.7;
+    default:
+      return 1;
+  }
+}
+
+function screenProblems(s: Extract<Scene, { type: "screen" }>): string[] {
+  const out: string[] = [];
+  const oneOf = (value: string, list: string[], what: string) => {
+    if (!list.includes(value)) out.push(`${what} "${value}" must be exactly one of: ${list.join(", ")}`);
+  };
+  const size = (n: number, min: number, max: number, what: string) => {
+    if (n < min || n > max) out.push(`${what}: expected ${min}-${max}, got ${n}`);
+  };
+  size(s.elements.length, 1, 9, "screen elements");
+  size(s.elements.filter((e) => e.cue).length, 1, 4, "screen elements with a cue");
+  if (s.sidebar) {
+    size(s.sidebar.items.length, 2, 5, "sidebar items");
+    oneOf(s.sidebar.active, s.sidebar.items, "sidebar active");
+  }
+  for (const e of s.elements) {
+    if (e.type === "menu") {
+      size(e.options.length, 2, 5, "menu options");
+      oneOf(e.pick, e.options, "menu pick");
+    }
+    if (e.type === "tabs") {
+      size(e.items.length, 2, 4, "tabs");
+      oneOf(e.active, e.items, "active tab");
+    }
+    if (e.type === "terminal") {
+      size(e.lines.length, 1, 4, "terminal lines");
+      const limit = s.sidebar ? 30 : MAX_CODE_LINE_CHARS;
+      const long = e.lines.find((l) => l.length > limit);
+      if (long) out.push(`terminal line longer than ${limit} characters: "${long}"`);
+    }
+  }
+  const rows = s.elements.reduce((n, e) => n + elementRows(e), 0);
+  if (rows > MAX_SCREEN_ROWS) out.push("the screen is too tall for the video: remove elements, menu options or text that the viewer does not need");
+  return out;
+}
+
+function diagramProblems(s: Extract<Scene, { type: "diagram" }>): string[] {
+  const out: string[] = [];
+  const at = new Map<string, [row: number, col: number]>();
+  s.rows.forEach((r, i) => r.forEach((b, j) => at.set(b.label, [i, j])));
+  const boxes = s.rows.flat().length;
+  const perRow = s.rows.length === 4 ? 2 : 3;
+  if (boxes < 2 || boxes > 7) out.push(`diagram needs 2-7 boxes, got ${boxes}`);
+  if (s.rows.length > 4 || s.rows.some((r) => r.length < 1 || r.length > perRow)) out.push("diagram needs 1-4 rows of 1-3 boxes (at most 2 per row when there are 4 rows)");
+  if (at.size !== boxes) out.push("diagram box labels must be unique");
+  if (s.arrows.length === 0) out.push("diagram needs at least one arrow");
+  for (const { from, to } of s.arrows) {
+    const a = at.get(from);
+    const b = at.get(to);
+    if (!a || !b) {
+      out.push(`arrow "${from}" -> "${to}": no box is labelled "${a ? to : from}"`);
+      continue;
+    }
+    const rows = Math.abs(a[0] - b[0]);
+    const neighbours = rows === 1 || (rows === 0 && Math.abs(a[1] - b[1]) === 1);
+    if (!neighbours) out.push(`arrow "${from}" -> "${to}" must join neighbours: boxes side by side, or in rows that follow each other`);
+  }
+  return out;
+}
 
 /** Hard ceiling on code line length; the renderer shrinks the font for anything up to this. */
 export const MAX_CODE_LINE_CHARS = 42;
@@ -245,6 +389,19 @@ export function textLimits(s: Scene): Array<[text: string, limit: number, field:
       break;
     case "quote":
       out.push([s.text, 35, "quote"]);
+      break;
+    case "screen":
+      out.push([s.app, 5, "app"]);
+      for (const it of s.sidebar?.items ?? []) out.push([it, 3, "sidebar item"]);
+      for (const e of s.elements) {
+        if ("text" in e) out.push([e.text, e.type === "message" ? 20 : e.type === "button" || e.type === "menu" ? 5 : 9, e.type]);
+        if (e.type === "menu") for (const o of e.options) out.push([o, 5, "menu option"]);
+        if (e.type === "tabs") for (const t of e.items) out.push([t, 3, "tab"]);
+        if (e.type === "row" && e.detail) out.push([e.detail, 4, "row detail"]);
+      }
+      break;
+    case "diagram":
+      for (const b of s.rows.flat()) out.push([b.label, 4, "diagram box"]);
       break;
     case "outro":
       out.push([s.headline, 10, "headline"]);

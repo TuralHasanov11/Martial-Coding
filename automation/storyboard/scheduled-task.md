@@ -45,6 +45,7 @@ only when it is one of these:
 | --- | --- |
 | Read the instructions and the format | `../storyboard/INSTRUCTIONS.md`, `../storyboard/storyboard.schema.json` |
 | Read the queue | files in `queue/` |
+| Look at the post's pictures | files in `images/` |
 | Write storyboards | files in `storyboards/` |
 | Collect approvals and find new posts | `node ../task.mjs poll` |
 | Get an article's text | `node ../task.mjs article <video_id>` |

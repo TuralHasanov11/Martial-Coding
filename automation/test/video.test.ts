@@ -92,6 +92,7 @@ describe("telegram", () => {
       folderUrl: "https://drive.google.com/drive/folders/F",
       panelUrl: "https://drive.google.com/drive/folders/P",
       sheetUrl: "https://docs.google.com/spreadsheets/d/S",
+      labelsToCheck: ["Agent picker", "Ask"],
     });
     sends = sendMessage.mock.calls.length;
     request = sendMessage.mock.calls[0]![0] as typeof request;
@@ -109,6 +110,7 @@ describe("telegram", () => {
     expect(msg.text).toContain("New video ready!");
     expect(msg.text).toContain("Haiku <5.5>");
     expect(msg.text).toContain("1:35");
+    expect(msg.text).toContain("Check these names on the redrawn screens: Agent picker, Ask");
     expect(msg.entities.filter((e) => e.type === "bold").map(span)).toEqual(["New video ready!", "Haiku <5.5>"]);
   });
 

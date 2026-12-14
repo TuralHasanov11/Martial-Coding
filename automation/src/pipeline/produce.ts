@@ -6,7 +6,7 @@ import { buildTimeline, LEAD_IN_SECONDS, TAIL_SECONDS, type Timeline, toSrt } fr
 import { PIPELINE_VERSION, type VideoRow } from "../google/sheet-schema";
 import type { StoredRow } from "../google/sheets";
 import { renderVideo } from "../render/render";
-import { checkStoryboard } from "../storyboard/check";
+import { checkStoryboard, unknownScreenLabels } from "../storyboard/check";
 import { MAX_FAILED_RUNS } from "../storyboard/queue";
 import type { Storyboard } from "../storyboard/schema";
 import { narrate, type NarrationResult } from "../tts/narrator";
@@ -86,7 +86,8 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
     log.info("Producing video", { videoId: v.video_id, attempt: attempts });
 
     // Re-check: the file was written outside this process and is never trusted blindly.
-    const checked = checkStoryboard(raw, job);
+    const source = await ctx.queue.source(v.video_id);
+    const checked = checkStoryboard(raw, job, source);
     if (!checked.ok) return await sendBack(checked.problems.join("\n"), job.max_words);
     const storyboard = checked.storyboard;
     await writeFile(path.join(workDir, "storyboard.json"), JSON.stringify(storyboard, null, 2));
@@ -150,6 +151,11 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
     }
 
     const m = storyboard.metadata;
+    const labelsToCheck = unknownScreenLabels(storyboard, source);
+    const notes = [
+      narration.lowConfidenceSentences > 0 ? `${narration.lowConfidenceSentences} sentence(s) had low speech-check confidence` : "",
+      labelsToCheck.length > 0 ? `screen names not found in the post's text: ${labelsToCheck.join(", ")}` : "",
+    ].filter(Boolean);
     await update({
       status: "ready",
       post_title: v.post_title || article?.title || "",
@@ -178,7 +184,7 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
       thumbnail_url: thumb.viewUrl,
       file_size_mb: ((await stat(render.videoPath)).size / 1_048_576).toFixed(1),
       render_seconds: ((Date.now() - started) / 1000).toFixed(0),
-      error: narration.lowConfidenceSentences > 0 ? `note: ${narration.lowConfidenceSentences} sentence(s) had low speech-check confidence` : "",
+      error: notes.length > 0 ? `note: ${notes.join("; ")}` : "",
       pipeline_version: PIPELINE_VERSION,
     });
 
@@ -192,6 +198,7 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
       folderUrl: folder.url,
       panelUrl: videosFolder.url,
       sheetUrl: sheetUrl(config.SPREADSHEET_ID),
+      labelsToCheck,
     });
     log.info("Video ready", { videoId: v.video_id, seconds: render.durationSeconds.toFixed(1) });
     await ctx.queue.complete(v.video_id);

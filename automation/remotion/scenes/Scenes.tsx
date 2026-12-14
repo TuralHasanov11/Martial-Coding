@@ -1,70 +1,13 @@
 import type React from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { Scene } from "../../src/storyboard/schema";
-import { Callouts, GlassCard, IconTile, Kicker, KineticText, formatNumber, useEnter } from "../components/motion";
+import { Callouts, GlassCard, IconTile, KineticText, formatNumber, useEnter } from "../components/motion";
 import { fitFontSize, fitMonoSize } from "../fit";
-import { COUNT_FRAMES, ENTER_FRAMES, type ScenePlan, comparisonTitleIndexes, spotlightIndex } from "../timing";
-import { FONT, MONO, type Palette, SAFE } from "../theme";
-
-type Props<T extends Scene["type"]> = { scene: Extract<Scene, { type: T }>; palette: Palette; plan: ScenePlan };
-
-/** Width of the content column inside the Shorts safe zone. */
-const W = SAFE.right - SAFE.left;
-
-/** Content area inside the Shorts safe zone, above the subtitles. */
-const Stage: React.FC<{ children: React.ReactNode; justify?: "center" | "flex-start" }> = ({ children, justify = "center" }) => (
-  <div
-    style={{
-      position: "absolute",
-      left: SAFE.left,
-      right: 1080 - SAFE.right,
-      top: SAFE.top,
-      height: 980,
-      display: "flex",
-      flexDirection: "column",
-      justifyContent: justify,
-      gap: 44,
-    }}
-  >
-    {children}
-  </div>
-);
-
-const Heading: React.FC<{ text: string; palette: Palette; size?: number; kicker: string }> = ({ text, palette, size = 76, kicker }) => {
-  const p = useEnter(0);
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-      <Kicker text={kicker} palette={palette} progress={p} />
-      <KineticText text={text} size={fitFontSize(text, { max: size, min: 52, width: W, maxLines: 2, em: 0.6 })} align="left" />
-    </div>
-  );
-};
-
-/**
- * Spotlight beat: which item the narrator is on during a long stretch, and how far
- * its highlight has animated in (0..1). Every beat moves the spotlight to the next item.
- */
-function useSpotlight(plan: ScenePlan, count: number): { index: number; progress: number } {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const index = spotlightIndex(frame, plan.beats, count);
-  if (index < 0) return { index, progress: 0 };
-  const since = Math.max(...plan.beats.filter((b) => b <= frame));
-  return { index, progress: spring({ frame: frame - since, fps, config: { damping: 14, stiffness: 160 } }) };
-}
-
-/** Single-visual scenes have no items to spotlight: each beat gives the main visual a short pulse instead (0..1..0). */
-function useBeatPulse(plan: ScenePlan): number {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const past = plan.beats.filter((b) => b <= frame);
-  if (!past.length) return 0;
-  const t = frame - Math.max(...past);
-  const up = spring({ frame: t, fps, config: { damping: 12, stiffness: 180 } });
-  return up * interpolate(t, [8, 26], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-}
-
-const spotOf = (spot: { index: number; progress: number }, i: number) => (spot.index === i ? spot.progress : 0);
+import { COUNT_FRAMES, ENTER_FRAMES, type ScenePlan, comparisonTitleIndexes } from "../timing";
+import { FONT, MONO, type Palette } from "../theme";
+import { DiagramScene } from "./DiagramScene";
+import { ScreenScene } from "./ScreenScene";
+import { Heading, type Props, Stage, spotOf, useBeatPulse, useSpotlight, W } from "./shared";
 
 export const HookScene: React.FC<Props<"hook">> = ({ scene, palette, plan }) => {
   const frame = useCurrentFrame();
@@ -556,6 +499,10 @@ export const SceneView: React.FC<{ scene: Scene; palette: Palette; plan: ScenePl
       return <StepsScene scene={scene} palette={palette} plan={plan} />;
     case "icon_grid":
       return <IconGridScene scene={scene} palette={palette} plan={plan} />;
+    case "screen":
+      return <ScreenScene scene={scene} palette={palette} plan={plan} />;
+    case "diagram":
+      return <DiagramScene scene={scene} palette={palette} plan={plan} />;
     case "outro":
       return <OutroScene scene={scene} palette={palette} plan={plan} />;
   }

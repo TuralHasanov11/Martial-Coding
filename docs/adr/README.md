@@ -29,3 +29,4 @@ and the result of a real trade-off.
 | [0015](0015-kokoro-narration-in-a-project-venv.md) | Narration with Kokoro, in a project virtual environment | ✅ accepted | R-20 to R-24 |
 | [0016](0016-approve-articles-in-telegram.md) | Articles are approved in Telegram before they are queued | ✅ accepted | R-19 |
 | [0017](0017-length-up-to-the-shorts-limit.md) | Videos may use the full Shorts limit | ✅ accepted | R-15, R-36 |
+| [0018](0018-redraw-product-screens.md) | Product screens are redrawn in code, never copied from the post | ✅ accepted | R-63 |

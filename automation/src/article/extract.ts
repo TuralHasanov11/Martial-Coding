@@ -1,6 +1,7 @@
 import { Readability } from "@mozilla/readability";
 import { JSDOM } from "jsdom";
 import { fetchText } from "../util/http";
+import { type ArticlePicture, isUsefulPicture } from "./pictures";
 
 export interface Article {
   url: string;
@@ -9,8 +10,10 @@ export interface Article {
   byline: string | null;
   publishedAt: string | null;
   excerpt: string | null;
-  /** Markdown-like text: headings, lists, table rows ("a | b | c") and fenced code are kept. */
+  /** Markdown-like text: headings, lists, table rows ("a | b | c") and fenced code are kept; pictures appear as "[picture 1: alt text]". */
   text: string;
+  /** Pictures that may show the product or a diagram, numbered as in the text. */
+  pictures: ArticlePicture[];
 }
 
 const MAX_CHARS = 120_000;
@@ -53,6 +56,7 @@ export function extractArticle(html: string, url: string): Article {
   if (!parsed?.content) throw new Error(`Could not extract readable content from ${url}`);
 
   const contentDom = new JSDOM(`<body>${parsed.content}</body>`, { url });
+  const pictures = numberPictures(contentDom.window.document);
   let text = toMarkdownText(contentDom.window.document.body).replace(/\n{3,}/g, "\n\n").trim();
   if (text.length < 200) throw new Error(`Extracted article text is too short (${text.length} chars) for ${url}`);
   if (text.length > MAX_CHARS) {
@@ -68,7 +72,23 @@ export function extractArticle(html: string, url: string): Article {
     publishedAt: publishedAt && !Number.isNaN(Date.parse(publishedAt)) ? new Date(publishedAt).toISOString() : null,
     excerpt: parsed.excerpt ?? meta('meta[name="description"]'),
     text,
+    pictures,
   };
+}
+
+/** Marks every useful picture with its number, which toMarkdownText prints at its place in the text. */
+function numberPictures(doc: Document): ArticlePicture[] {
+  const pictures: ArticlePicture[] = [];
+  for (const img of doc.querySelectorAll("img")) {
+    // Lazy-loaded pictures keep their address in data-src and a placeholder in src.
+    const lazy = img.getAttribute("data-src") ?? img.getAttribute("data-lazy-src");
+    if (lazy) img.setAttribute("src", lazy);
+    const width = Number(img.getAttribute("width")) || null;
+    if (!isUsefulPicture(img.src, img.alt, width) || pictures.some((p) => p.url === img.src)) continue;
+    pictures.push({ n: pictures.length + 1, url: img.src });
+    img.setAttribute("data-picture", String(pictures.length));
+  }
+  return pictures;
 }
 
 const BLOCK = new Set(["P", "DIV", "SECTION", "ARTICLE", "BLOCKQUOTE", "FIGURE", "FIGCAPTION", "HEADER", "FOOTER", "DL", "DT", "DD"]);
@@ -102,6 +122,8 @@ function toMarkdownText(node: Node): string {
   }
   if (tag === "IMG") {
     const alt = el.getAttribute("alt")?.trim();
+    const n = el.getAttribute("data-picture");
+    if (n) return alt ? ` [picture ${n}: ${alt}] ` : ` [picture ${n}] `;
     return alt ? ` [image: ${alt}] ` : "";
   }
   if (BLOCK.has(tag)) return `\n\n${inner().trim()}\n\n`;

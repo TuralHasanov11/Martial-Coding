@@ -82,11 +82,20 @@ export function itemCount(scene: Scene): number {
       return 2 + scene.left.points.length + scene.right.points.length;
     case "code":
       return scene.code.split("\n").length;
+    case "screen":
+      return cuedElements(scene).length;
+    case "diagram":
+      return scene.rows.flat().length;
     case "outro":
       return 1;
     default:
       return 0;
   }
+}
+
+/** Indexes of the screen elements that get highlighted, in order; the scene's items are these highlights. */
+export function cuedElements(scene: Extract<Scene, { type: "screen" }>): number[] {
+  return scene.elements.flatMap((e, i) => (e.cue ? [i] : []));
 }
 
 /** Indexes of the two column titles inside a comparison's item order. */
@@ -104,6 +113,10 @@ export function itemCues(scene: Scene): Array<string | null> {
       return scene.steps.map((s) => s.cue);
     case "bar_chart":
       return scene.bars.map((b) => b.cue);
+    case "screen":
+      return cuedElements(scene).map((i) => scene.elements[i]!.cue);
+    case "diagram":
+      return scene.rows.flat().map((b) => b.cue);
     case "comparison":
       return [scene.left.cue, ...scene.left.points.map(() => null), scene.right.cue, ...scene.right.points.map(() => null)];
     default:
@@ -292,6 +305,8 @@ export function sceneCues(scene: Scene, sceneIndex: number, plan: ScenePlan): Cu
     case "bullets":
     case "icon_grid":
     case "steps":
+    case "screen":
+    case "diagram":
       for (const f of plan.items) cues.push({ frame: f, kind: "pop", gain: 0.55 });
       break;
     case "comparison": {

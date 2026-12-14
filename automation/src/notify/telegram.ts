@@ -103,7 +103,8 @@ export class TelegramNotifier implements Notifier {
       .plain("🎬 ").bold("New video ready!").plain("\n\n")
       .bold(m.title).plain("\n")
       .plain(`Source: ${m.sourceName} · `).link("post", m.postUrl).plain("\n")
-      .plain(`Length: ${mins}:${String(secs).padStart(2, "0")}\n\n`)
+      .plain(`Length: ${mins}:${String(secs).padStart(2, "0")}\n`)
+      .plain(m.labelsToCheck.length > 0 ? `👀 Check these names on the redrawn screens: ${m.labelsToCheck.join(", ").slice(0, 600)}\n\n` : "\n")
       .plain("▶️ ").link("Watch", m.viewUrl).plain("  ⬇️ ").link("Download", m.downloadUrl).plain("\n")
       .plain("📁 ").link("Video folder", m.folderUrl).plain("  🗂 ").link("Panel", m.panelUrl).plain("  📊 ").link("Sheet", m.sheetUrl)
       .build();

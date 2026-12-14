@@ -140,6 +140,7 @@ IDs are stable: refer to them in commits, issues and ADRs (for example "R-41").
 | R-16 | Claude repairs a storyboard until `storyboard:check` passes (3 tries); the render re-checks it; from `MAX_ATTEMPTS` on, each failure sends an alert | ✅ Done | ADR-0014 |
 | R-17 | YouTube title and description in en, de, ru, tr, az, each with the source link | ✅ Done | [ADR-0005](adr/0005-english-video-five-language-metadata.md) |
 | R-18 | Tags, thumbnail text | ✅ Done | |
+| R-63 | A post's code is shown exactly; its product screens and diagrams are redrawn, with the named part highlighted | ✅ Done | [ADR-0018](adr/0018-redraw-product-screens.md) |
 
 ### Voice and audio
 

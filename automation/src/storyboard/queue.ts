@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -7,6 +7,8 @@ import path from "node:path";
  *
  *   queue/<video_id>.json        written by `poll`: what to write a storyboard for (never article text)
  *   storyboards/<video_id>.json  written by Claude, checked by `storyboard:check`
+ *   articles/<video_id>.txt      the article text Claude was given, for the checks; deleted when the video is done
+ *   images/<video_id>/           the post's pictures, only for Claude to look at; deleted when the video is done
  *   done/                        finished and rejected files, kept for reference
  *
  * The folder is gitignored, so nothing in it reaches the public repository.
@@ -108,6 +110,22 @@ export class StoryboardQueue {
     return readIfExists(this.storyboardPath(id));
   }
 
+  /** Where the pictures of a post are saved for Claude. */
+  imagesDir(id: string): string {
+    assertVideoId(id);
+    return path.join(this.root, "images", id);
+  }
+
+  async saveSource(id: string, text: string): Promise<void> {
+    await mkdir(path.dirname(this.sourcePath(id)), { recursive: true });
+    await writeFile(this.sourcePath(id), text, "utf8");
+  }
+
+  /** The article text the storyboard was written from, or null when it was never saved. */
+  async source(id: string): Promise<string | null> {
+    return readIfExists(this.sourcePath(id));
+  }
+
   /** Ids of jobs whose storyboard is written but whose video is not finished, oldest first. */
   async ready(): Promise<string[]> {
     return (await this.allJobs())
@@ -144,6 +162,8 @@ export class StoryboardQueue {
     await this.ensureDirs();
     await moveIfExists(this.jobPath(id), path.join(this.doneDir, `${id}.job.json`));
     await moveIfExists(this.storyboardPath(id), path.join(this.doneDir, `${id}.storyboard.json`));
+    await rm(this.sourcePath(id), { force: true });
+    await rm(this.imagesDir(id), { recursive: true, force: true });
   }
 
   private async allJobs(): Promise<QueueJob[]> {
@@ -170,6 +190,11 @@ export class StoryboardQueue {
   private jobPath(id: string): string {
     assertVideoId(id);
     return path.join(this.queueDir, `${id}.json`);
+  }
+
+  private sourcePath(id: string): string {
+    assertVideoId(id);
+    return path.join(this.root, "articles", `${id}.txt`);
   }
 
   private async ensureDirs(): Promise<void> {

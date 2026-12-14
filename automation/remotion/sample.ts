@@ -76,18 +76,95 @@ export const sampleStoryboard: Storyboard = {
   ],
 };
 
-const estimate = estimateWords(sampleStoryboard.scenes.map((s) => s.narration));
-
-export const sampleProps: VideoProps = {
-  storyboard: sampleStoryboard,
-  timeline: buildTimeline({
-    sceneCount: sampleStoryboard.scenes.length,
-    sceneEmphasis: sampleStoryboard.scenes.map((s) => s.emphasis),
-    words: estimate.words,
-    audioDuration: estimate.duration,
-    fps: 30,
-  }),
-  narrationFile: null,
-  sfxFile: null,
-  enable3d: true,
+/**
+ * A second sample, for the scenes redrawn from a post's screenshots and diagrams.
+ * The first screen follows https://code.visualstudio.com/blogs/2026/11/18/copilot-harness; the rest only shows every part.
+ */
+export const visualsStoryboard: Storyboard = {
+  ...sampleStoryboard,
+  thumbnail_text: "New agent picker",
+  accent: "blue",
+  scenes: [
+    sampleStoryboard.scenes[0]!,
+    {
+      type: "screen",
+      narration: "In the chat box, open the agent picker and choose Ask. Now it answers your questions without editing files.",
+      emphasis: ["Ask"],
+      heading: "Ask without edits",
+      app: "VS Code",
+      sidebar: null,
+      elements: [
+        { type: "input", text: "Ask about your code", cue: null },
+        { type: "menu", text: "Agent", options: ["Agent", "Ask", "Data"], pick: "Ask", cue: "Ask" },
+      ],
+    },
+    {
+      type: "screen",
+      narration: "Type your question, and the answer appears right there. Then press Keep to accept the edits, or switch on auto approve.",
+      emphasis: ["Keep"],
+      heading: "Review in the chat",
+      app: "VS Code",
+      sidebar: { items: ["Chat", "Files", "Search"], active: "Chat" },
+      elements: [
+        { type: "tabs", items: ["Chat", "Changes"], active: "Chat", cue: null },
+        { type: "message", from: "user", text: "Why does this test fail?", cue: null },
+        { type: "message", from: "ai", text: "The mock returns null. I fixed two files.", cue: "answer" },
+        { type: "row", text: "cart.test.ts", detail: "+4 -1", cue: null },
+        { type: "button", text: "Keep", cue: "Keep" },
+        { type: "toggle", text: "Auto approve", on: true, cue: "auto approve" },
+      ],
+    },
+    {
+      type: "diagram",
+      narration: "The chat app calls the model server for answers, and a second server for embeddings, which live in a database.",
+      emphasis: ["embeddings"],
+      heading: "How it fits together",
+      rows: [
+        [{ label: "Chat app", icon: "MessageSquare", cue: "chat app" }],
+        [
+          { label: "Model server", icon: "Server", cue: "model server" },
+          { label: "Embeddings", icon: "Layers", cue: "embeddings" },
+        ],
+        [{ label: "Database", icon: "Database", cue: "database" }],
+      ],
+      arrows: [
+        { from: "Chat app", to: "Model server" },
+        { from: "Chat app", to: "Embeddings" },
+        { from: "Embeddings", to: "Database" },
+      ],
+    },
+    {
+      type: "screen",
+      narration: "Or stay in the terminal and run the same thing with one command.",
+      emphasis: ["terminal"],
+      heading: "One command",
+      app: "Terminal",
+      sidebar: null,
+      elements: [
+        { type: "label", text: "Project folder", cue: null },
+        { type: "terminal", lines: ["$ dotnet new console -n Demo", "The template was created."], cue: "command" },
+      ],
+    },
+    sampleStoryboard.scenes.at(-1)!,
+  ],
 };
+
+/** Silent props with timings estimated from the text. */
+export function silentProps(storyboard: Storyboard): VideoProps {
+  const estimate = estimateWords(storyboard.scenes.map((s) => s.narration));
+  return {
+    storyboard,
+    timeline: buildTimeline({
+      sceneCount: storyboard.scenes.length,
+      sceneEmphasis: storyboard.scenes.map((s) => s.emphasis),
+      words: estimate.words,
+      audioDuration: estimate.duration,
+      fps: 30,
+    }),
+    narrationFile: null,
+    sfxFile: null,
+    enable3d: true,
+  };
+}
+
+export const sampleProps: VideoProps = silentProps(sampleStoryboard);

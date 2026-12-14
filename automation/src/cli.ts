@@ -30,6 +30,7 @@ import { abandonStuckJobs, manualRetryPatch, pendingRows, produceVideo } from ".
 import { lockIsActive, readLock, withRenderLock } from "./pipeline/render-lock";
 import { localDate } from "./util/time";
 import { articleAsText, fetchArticle } from "./article/extract";
+import { savePictures } from "./article/pictures";
 import { renderFrames, renderVideo } from "./render/render";
 import { checkStoryboard } from "./storyboard/check";
 import { StoryboardQueue } from "./storyboard/queue";
@@ -192,16 +193,24 @@ async function initSheet(ctx: PipelineContext): Promise<number> {
   return 0;
 }
 
-/** Prints the article of a queued job, read by the Claude scheduled task instead of fetching the page itself. */
+/**
+ * Prints the article of a queued job, read by the Claude scheduled task instead of fetching the page itself.
+ * Also saves its text (for the checks) and its pictures (for Claude to look at) in the queue folder.
+ */
 async function printArticle(videoId: string | undefined): Promise<number> {
   if (!videoId) throw new Error("Usage: article -- <video_id>");
   const config = loadConfig(process.env, []);
-  const job = await new StoryboardQueue(config.STORYBOARD_QUEUE_DIR).job(videoId);
+  const queue = new StoryboardQueue(config.STORYBOARD_QUEUE_DIR);
+  const job = await queue.job(videoId);
   if (!job) {
     console.log(`No queue job for ${videoId}.`);
     return 1;
   }
-  console.log(articleAsText(await fetchArticle(job.post_url, config.HTTP_USER_AGENT)));
+  const article = await fetchArticle(job.post_url, config.HTTP_USER_AGENT);
+  await queue.saveSource(videoId, article.text);
+  const pictures = await savePictures(article.pictures, queue.imagesDir(videoId), config.HTTP_USER_AGENT);
+  console.log(articleAsText(article));
+  console.log(pictures.length > 0 ? `\nPictures to look at: ${pictures.map((f) => `images/${videoId}/${f}`).join(", ")}` : "\nNo pictures.");
   return 0;
 }
 
@@ -228,7 +237,7 @@ async function storyboardCheck(videoId: string | undefined): Promise<number> {
     console.log(`No storyboard yet at ${queue.storyboardPath(videoId)}.`);
     return 1;
   }
-  const result = checkStoryboard(raw, job);
+  const result = checkStoryboard(raw, job, await queue.source(videoId));
   if (result.ok) {
     await queue.checkPassed(videoId);
     console.log("OK");
