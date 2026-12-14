@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { fitFontSize, fitMonoSize } from "../remotion/fit";
 import { sampleProps, sampleStoryboard } from "../remotion/sample";
 import {
-  HOLD_SECONDS,
+  END_SCENE,
   changeFrames,
+  endSceneCues,
+  endSceneFrames,
   MAX_STATIC_SECONDS,
-  holdFrames,
   matchCue,
   planScene,
   planScenes,
@@ -100,15 +101,27 @@ describe("the screen never sits still too long", () => {
   });
 });
 
-describe("final frame", () => {
-  it("ends every video on a still hold after the last word", () => {
+describe("subscribe scene", () => {
+  it("starts after the last word, once the outro has left the screen", () => {
     const plans = planScenes(scenes, timeline);
     const last = timeline.scenes.at(-1)!;
-    expect(plans.at(-1)!.visibleFrames).toBe(last.durationFrames - holdFrames(fps));
-    const holdStart = timeline.totalFrames - holdFrames(fps);
+    expect(plans.at(-1)!.visibleFrames).toBe(last.durationFrames - endSceneFrames(fps));
+    const endStart = timeline.totalFrames - endSceneFrames(fps);
     const lastWordEnd = Math.max(...timeline.words.map((w) => w.end)) * fps;
-    expect(holdStart).toBeGreaterThanOrEqual(lastWordEnd);
-    expect(HOLD_SECONDS).toBeGreaterThanOrEqual(1.8);
+    expect(endStart).toBeGreaterThanOrEqual(lastWordEnd);
+  });
+
+  it("ties the belt, then presses Like, then Subscribe, and holds still for the last second", () => {
+    const { belt, knot, like, subscribe, settled } = END_SCENE;
+    expect([belt, knot, like, subscribe, settled]).toEqual([...[belt, knot, like, subscribe, settled]].sort((a, b) => a - b));
+    expect(endSceneFrames(fps) - settled).toBeGreaterThanOrEqual(fps);
+  });
+
+  it("plays a sound on the knot and on each button press", () => {
+    const at = (kind: string) => endSceneCues().filter((c) => c.kind === kind).map((c) => c.frame);
+    expect(at("impact")).toEqual([END_SCENE.knot]);
+    expect(at("pop")).toEqual([END_SCENE.like]);
+    expect(at("chime")).toEqual([END_SCENE.subscribe]);
   });
 });
 

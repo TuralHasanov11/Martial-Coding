@@ -37,7 +37,7 @@ Run every command exactly as written here, from that folder.
 ## Job rules
 
 - The total narration of all scenes together must be at most `max_words` English words, so the finished video
-  stays under the length limit. Shorter is fine when the topic is small.
+  stays under the length limit. It is a ceiling, not a target: take the time the topic needs to be clear, and stop there.
 - The video is in English. Only its YouTube title and description are localized: write them in all five
   languages (en, de, ru, tr, az). Each is written natively for that audience, not translated word for word, and
   states the same facts.
@@ -78,10 +78,10 @@ Structure and pacing (viewers swipe away from anything that sits still)
 - On-screen text is short: headings up to 8 words, bullets up to 7 words, step titles up to 5 words, grid labels up to 3 words.
 - emphasis words must be copied exactly from that scene's narration.
 
-Ending (the video loops, and the last frame is what viewers see on pause)
+Ending (after the outro, the renderer adds a "like and subscribe" scene with the channel logo by itself; never write one)
 - The outro narration gives the takeaway, asks viewers to subscribe to Martial Coding, and ends with a debate question that viewers can take sides on and that refers to a claim in the video (e.g. "Would you move your agents to Haiku?"). Never a generic "What do you think?".
 - The outro headline is the takeaway: what the viewer learned, up to 7 words.
-- thumbnail_text names the topic as a punchline in 2 to 4 words ("Haiku 5.5 is here"). It is the biggest text on the final frame and on the thumbnail.
+- thumbnail_text names the topic as a punchline in 2 to 4 words ("Haiku 5.5 is here"). It is the biggest text on the thumbnail.
 
 YouTube metadata (search and Shorts feed)
 - Titles start with the product or topic name people search for (Claude Haiku 5.5, .NET 10, Visual Studio 2026), then the hook. No clickbait the video does not deliver.

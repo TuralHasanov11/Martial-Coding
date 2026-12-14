@@ -115,7 +115,7 @@
     },
     "thumbnail_text": {
       "type": "string",
-      "description": "2-4 word English punchline that names the topic, e.g. 'Haiku 5.5 is here'. Dominant text of the final frame and the thumbnail."
+      "description": "2-4 word English punchline that names the topic, e.g. 'Haiku 5.5 is here'. Dominant text of the thumbnail."
     },
     "accent": {
       "type": "string",
@@ -1017,7 +1017,7 @@
               },
               "headline": {
                 "type": "string",
-                "description": "One-line takeaway: what the viewer learned, max 7 words. Shown on the final frame under the thumbnail text."
+                "description": "One-line takeaway: what the viewer learned, max 7 words. Also shown on the thumbnail."
               },
               "cta": {
                 "type": "string",

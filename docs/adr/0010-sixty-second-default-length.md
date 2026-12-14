@@ -1,7 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0017
 date: 2026-12-10
 ---
+
+> **Superseded 2026-12-14** by [ADR-0017](0017-length-up-to-the-shorts-limit.md): the default is now the Shorts limit.
+> The hard guard still holds.
 
 # Videos default to 60 seconds, with a hard guard at the Shorts limit
 

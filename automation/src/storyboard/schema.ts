@@ -130,7 +130,7 @@ const IconGridScene = z.object({
 const OutroScene = z.object({
   type: z.literal("outro"),
   ...base,
-  headline: z.string().describe("One-line takeaway: what the viewer learned, max 7 words. Shown on the final frame under the thumbnail text."),
+  headline: z.string().describe("One-line takeaway: what the viewer learned, max 7 words. Also shown on the thumbnail."),
   cta: z.string().describe("Short call to action, max 4 words, e.g. 'Follow for more'"),
 });
 
@@ -168,7 +168,7 @@ export const StoryboardWireSchema = z.object({
   tags: z.array(z.string()).describe("5-12 YouTube tags, lowercase"),
   thumbnail_text: z
     .string()
-    .describe("2-4 word English punchline that names the topic, e.g. 'Haiku 5.5 is here'. Dominant text of the final frame and the thumbnail."),
+    .describe("2-4 word English punchline that names the topic, e.g. 'Haiku 5.5 is here'. Dominant text of the thumbnail."),
   accent: z.enum(ACCENTS).describe("Accent color family that fits the topic"),
   scenes: z.array(SceneSchema).describe("Ordered scenes. First must be 'hook', last must be 'outro'. 5-12 scenes."),
 });

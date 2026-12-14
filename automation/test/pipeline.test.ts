@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { columnLetter, parseBool, VIDEO_COLUMNS, type VideoRow } from "../src/google/sheet-schema";
 import type { StoredRow } from "../src/google/sheets";
 import { makeVideoId, planSource } from "../src/pipeline/poll";
-import { pendingRows, WORDS_PER_SECOND, wordBudget } from "../src/pipeline/produce";
+import { buildTimeline } from "../src/captions/timeline";
+import { maxNarrationSeconds, pendingRows, WORDS_PER_SECOND, wordBudget } from "../src/pipeline/produce";
 import { lockIsActive, withRenderLock } from "../src/pipeline/render-lock";
 import type { DiscoveredPost } from "../src/sources/types";
 import { formatLocalIso, localDate } from "../src/util/time";
@@ -90,8 +91,15 @@ describe("pendingRows", () => {
 describe("wordBudget", () => {
   it("fits English narration in the time limit with a floor", () => {
     expect(WORDS_PER_SECOND).toBe(2.5);
-    expect(wordBudget(180)).toBe(430);
+    expect(wordBudget(180)).toBe(425);
     expect(wordBudget(10)).toBe(60);
+  });
+
+  it("accepts only narration that still fits with the subscribe scene", () => {
+    const longest = maxNarrationSeconds(180);
+    const tl = buildTimeline({ sceneCount: 1, sceneEmphasis: [[]], words: [], audioDuration: longest, fps: 30 });
+    expect(tl.totalFrames / 30).toBeLessThanOrEqual(180);
+    expect(tl.totalFrames / 30).toBeGreaterThan(179.8);
   });
 });
 

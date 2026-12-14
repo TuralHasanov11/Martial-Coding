@@ -30,6 +30,11 @@ export interface RawWord {
   end: number;
 }
 
+/** Silence before the narration starts. */
+export const LEAD_IN_SECONDS = 0.35;
+/** Silence after the narration: a short breath, then the subscribe scene (END_SCENE_SECONDS in remotion/timing.ts). */
+export const TAIL_SECONDS = 3.9;
+
 export interface TimelineInput {
   sceneCount: number;
   sceneEmphasis: string[][];
@@ -51,13 +56,12 @@ export function wordKey(word: string): string {
 /**
  * Turns word timings into per-scene frame ranges.
  * Scene i starts just before its first word (scene 0 at frame 0); each scene runs
- * until the next one begins and the last one gets a tail for the outro to breathe.
+ * until the next one begins and the last one also covers the subscribe scene.
  */
 export function buildTimeline(input: TimelineInput): Timeline {
   const { sceneCount, sceneEmphasis, audioDuration, fps } = input;
-  const leadIn = input.leadIn ?? 0.35;
-  // The tail holds the still final frame (HOLD_SECONDS) plus a short breath after the last word.
-  const tail = input.tail ?? 2.5;
+  const leadIn = input.leadIn ?? LEAD_IN_SECONDS;
+  const tail = input.tail ?? TAIL_SECONDS;
 
   const words: TimedWord[] = input.words.map((w) => {
     const emphasis = new Set((sceneEmphasis[w.scene] ?? []).map(wordKey).filter(Boolean));

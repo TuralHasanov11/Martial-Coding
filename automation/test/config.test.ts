@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_MAX_VIDEO_SECONDS, loadConfig, SHORTS_MAX_SECONDS } from "../src/config";
 
 describe("MAX_VIDEO_SECONDS", () => {
-  it("defaults to a one-minute Short", () => {
-    expect(DEFAULT_MAX_VIDEO_SECONDS).toBe(60);
-    expect(loadConfig({}, []).MAX_VIDEO_SECONDS).toBe(60);
+  it("defaults to the longest video YouTube still treats as a Short", () => {
+    expect(DEFAULT_MAX_VIDEO_SECONDS).toBe(SHORTS_MAX_SECONDS);
+    expect(loadConfig({}, []).MAX_VIDEO_SECONDS).toBe(180);
   });
-  it("can be raised up to the 3-minute Shorts limit and no further", () => {
+  it("never goes over the 3-minute Shorts limit", () => {
     expect(SHORTS_MAX_SECONDS).toBe(180);
     expect(loadConfig({ MAX_VIDEO_SECONDS: "180" }, []).MAX_VIDEO_SECONDS).toBe(180);
     expect(() => loadConfig({ MAX_VIDEO_SECONDS: "181" }, [])).toThrow();

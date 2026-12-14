@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { sampleStoryboard } from "../remotion/sample";
-import { buildTimeline, srtTime, toCaptions, toSrt, wordKey } from "../src/captions/timeline";
+import { buildTimeline, LEAD_IN_SECONDS, srtTime, TAIL_SECONDS, toCaptions, toSrt, wordKey } from "../src/captions/timeline";
 import { formatAlert, type FormattedMessage, TelegramNotifier } from "../src/notify/telegram";
 import { StoryboardSchema, totalNarrationWords } from "../src/storyboard/schema";
 
@@ -30,7 +30,7 @@ describe("buildTimeline", () => {
     expect(tl.scenes[1]!.startFrame).toBe(Math.round((1.5 + 0.35 - 0.15) * 30));
     const covered = tl.scenes.reduce((n, s) => n + s.durationFrames, 0);
     expect(covered).toBe(tl.totalFrames);
-    expect(tl.totalFrames).toBe(Math.ceil((0.35 + 3.2 + 2.5) * 30));
+    expect(tl.totalFrames).toBe(Math.ceil((LEAD_IN_SECONDS + 3.2 + TAIL_SECONDS) * 30));
   });
 
   it("marks emphasis words case- and punctuation-insensitively", () => {

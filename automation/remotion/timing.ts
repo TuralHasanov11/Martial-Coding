@@ -13,13 +13,21 @@ export const ENTER_FRAMES = 12;
 export const TRANSITION_FRAMES = 10;
 /** Frames the stat counter takes to count up. */
 export const COUNT_FRAMES = 40;
-/**
- * The video ends on a still, thumbnail-grade final frame held this long (Shorts loop,
- * so this frame is also what a viewer sees on pause and when the video restarts).
- */
-export const HOLD_SECONDS = 2.2;
-/** Frames the final card takes to settle; everything is frozen after this. */
-export const HOLD_ENTER_FRAMES = 10;
+/** Every video ends on the subscribe scene, this long. TAIL_SECONDS in src/captions/timeline.ts makes room for it. */
+export const END_SCENE_SECONDS = 3.6;
+/** What happens in the subscribe scene, in frames from its start. */
+export const END_SCENE = {
+  /** The belt starts to sweep in from both sides. */
+  belt: 8,
+  /** Both halves meet and the knot snaps tight. */
+  knot: 20,
+  /** The Like button is pressed. */
+  like: 40,
+  /** The Subscribe button is pressed. */
+  subscribe: 56,
+  /** Nothing moves from here on: Shorts loop, and this is the frame a viewer sees on pause. */
+  settled: 78,
+} as const;
 /** Longest stretch without anything new appearing on screen. */
 export const MAX_STATIC_SECONDS = 4.5;
 /** Playback gain of the sound-design stem in the video (the narration plays at 1). */
@@ -42,12 +50,22 @@ export interface ScenePlan {
   callouts: number[];
   /** Extra frames where a spotlight moves to the next item, wherever the screen would otherwise sit still. */
   beats: number[];
-  /** Frames the scene is on screen; for the last scene this stops where the final hold begins. */
+  /** Frames the scene is on screen; for the last scene this stops where the subscribe scene begins. */
   visibleFrames: number;
 }
 
-export function holdFrames(fps: number): number {
-  return Math.round(HOLD_SECONDS * fps);
+export function endSceneFrames(fps: number): number {
+  return Math.round(END_SCENE_SECONDS * fps);
+}
+
+/** Sound cues of the subscribe scene, in frames from its start. */
+export function endSceneCues(): Cue[] {
+  return [
+    { frame: 0, kind: "whoosh", gain: 0.6 },
+    { frame: END_SCENE.knot, kind: "impact", gain: 0.7 },
+    { frame: END_SCENE.like, kind: "pop", gain: 0.7 },
+    { frame: END_SCENE.subscribe, kind: "chime", gain: 0.7 },
+  ];
 }
 
 /** Item order used by every scene type (comparison: left title, left points, right title, right points). */
@@ -127,7 +145,7 @@ export function planScene(scene: Scene, sceneIndex: number, timeline: Timeline):
   const { fps } = timeline;
   const timing = timeline.scenes[sceneIndex] ?? { startFrame: 0, durationFrames: 1 };
   const isLast = sceneIndex === timeline.scenes.length - 1;
-  const visibleFrames = Math.max(1, timing.durationFrames - (isLast ? holdFrames(fps) : 0));
+  const visibleFrames = Math.max(1, timing.durationFrames - (isLast ? endSceneFrames(fps) : 0));
   const words = timeline.words.filter((w) => w.scene === sceneIndex);
   const rel = (seconds: number) => Math.round(seconds * fps) - timing.startFrame;
 

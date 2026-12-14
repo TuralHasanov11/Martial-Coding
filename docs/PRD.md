@@ -161,7 +161,7 @@ IDs are stable: refer to them in commits, issues and ADRs (for example "R-41").
 | R-31 | Burned-in captions plus a separate `.srt` | ✅ Done | |
 | R-32 | Items appear when the narration names them (`cue`) | ✅ Done | |
 | R-33 | Something changes on screen at least every 4.5 s | ✅ Done | |
-| R-34 | Last 2.2 s are a still final card, same image as the thumbnail | ✅ Done | |
+| R-34 | Every video ends on an animated "like and subscribe" scene in the logo and banner style | ✅ Done | |
 | R-35 | Text always fits; readable minimum size | ✅ Done | |
 | R-36 | Hard guard: no video over `MAX_VIDEO_SECONDS` (≤ 180 s, the Shorts limit) | ✅ Done | ADR-0010 |
 | R-37 | Thumbnail JPEG under YouTube's 2 MB limit | ✅ Done | |

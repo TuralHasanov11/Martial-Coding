@@ -2,7 +2,7 @@ import { copyFile, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Article, fetchArticle } from "../article/extract";
 import { writeSoundDesign } from "../audio/sound-design";
-import { buildTimeline, type Timeline, toSrt } from "../captions/timeline";
+import { buildTimeline, LEAD_IN_SECONDS, TAIL_SECONDS, type Timeline, toSrt } from "../captions/timeline";
 import { PIPELINE_VERSION, type VideoRow } from "../google/sheet-schema";
 import type { StoredRow } from "../google/sheets";
 import { renderVideo } from "../render/render";
@@ -17,11 +17,16 @@ import { type PipelineContext, sheetUrl } from "./context";
 
 /** English speech rate (~150 words per minute) used to budget narration words against the max length. */
 export const WORDS_PER_SECOND = 2.5;
-/** Seconds reserved for lead-in, scene pauses and the outro tail. */
-const OVERHEAD_SECONDS = 8;
+/** Seconds reserved for lead-in, scene pauses and the subscribe scene. */
+const OVERHEAD_SECONDS = 10;
 
 export function wordBudget(maxSeconds: number): number {
   return Math.max(60, Math.floor((maxSeconds - OVERHEAD_SECONDS) * WORDS_PER_SECOND));
+}
+
+/** Longest narration that fits the limit together with the silence around it (0.1 s spare for frame rounding). */
+export function maxNarrationSeconds(maxSeconds: number): number {
+  return maxSeconds - LEAD_IN_SECONDS - TAIL_SECONDS - 0.1;
 }
 
 /**
@@ -98,7 +103,7 @@ export async function produceVideo(ctx: PipelineContext, row: StoredRow<VideoRow
       whisperModel: config.WHISPER_MODEL,
       workDir,
     });
-    if (narration.durationSeconds + OVERHEAD_SECONDS / 2 > config.MAX_VIDEO_SECONDS) {
+    if (narration.durationSeconds > maxNarrationSeconds(config.MAX_VIDEO_SECONDS)) {
       const ratio = (config.MAX_VIDEO_SECONDS - OVERHEAD_SECONDS) / narration.durationSeconds;
       const maxWords = Math.floor(job.max_words * ratio * 0.95);
       return await sendBack(

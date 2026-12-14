@@ -3,6 +3,7 @@ import "@fontsource/inter/700.css";
 import "@fontsource/inter/800.css";
 import "@fontsource/inter/900.css";
 import "@fontsource/jetbrains-mono/500.css";
+import "@fontsource/jetbrains-mono/700.css";
 import type { ACCENTS } from "../src/storyboard/schema";
 
 export type Accent = (typeof ACCENTS)[number];
@@ -23,6 +24,9 @@ export const PALETTES: Record<Accent, Palette> = {
   pink: { primary: "#f472b6", secondary: "#a78bfa", glow: "rgba(244,114,182,0.5)", bgTop: "#1a0716", bgBottom: "#0a0309" },
   blue: { primary: "#60a5fa", secondary: "#c084fc", glow: "rgba(96,165,250,0.5)", bgTop: "#06102a", bgBottom: "#030713" },
 };
+
+/** The channel's own colours, from docs/logo-b.png and docs/banner-b.png. Never changes with a video's accent. */
+export const BRAND = { from: "#a78bfa", to: "#22d3ee", text: "#f5f3ff", muted: "#a9a3c9", ink: "#0d0d1a", glowTop: "#1e1645", bg: "#05040c" } as const;
 
 export const FONT = "'Inter', system-ui, sans-serif";
 export const MONO = "'JetBrains Mono', ui-monospace, monospace";

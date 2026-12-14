@@ -1,30 +1,29 @@
 import type React from "react";
 import { useMemo } from "react";
-import { AbsoluteFill, Audio, Freeze, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Audio, interpolate, Sequence, staticFile, useCurrentFrame } from "remotion";
 import { Background2D, Background3D } from "./components/Background3D";
 import { Captions } from "./components/Captions";
 import { IconTile } from "./components/motion";
 import type { VideoProps } from "./props";
 import { SceneView } from "./scenes/Scenes";
+import { SubscribeScene } from "./scenes/SubscribeScene";
 import { FONT, PALETTES, type Palette, SAFE } from "./theme";
 import { fitFontSize } from "./fit";
-import { HOLD_ENTER_FRAMES, SFX_VOLUME, TRANSITION_FRAMES, holdFrames, planScenes } from "./timing";
+import { endSceneFrames, planScenes, SFX_VOLUME, TRANSITION_FRAMES } from "./timing";
 
 export const MartialShort: React.FC<VideoProps> = ({ storyboard, timeline, narrationFile, sfxFile, enable3d }) => {
   const frame = useCurrentFrame();
   const palette = PALETTES[storyboard.accent];
   const starts = timeline.scenes.map((s) => s.startFrame);
   const plans = useMemo(() => planScenes(storyboard.scenes, timeline), [storyboard, timeline]);
-  // The last HOLD_SECONDS are a still, thumbnail-grade frame: everything ambient freezes.
-  const holdStart = timeline.totalFrames - holdFrames(timeline.fps);
-  const holding = frame >= holdStart;
+  const endStart = timeline.totalFrames - endSceneFrames(timeline.fps);
+  // The subscribe scene is opaque once it has faded in, so the costly 3D layer behind it can go.
+  const covered = frame >= endStart + TRANSITION_FRAMES;
   return (
     <AbsoluteFill lang="en" style={{ background: `linear-gradient(180deg, ${palette.bgTop}, ${palette.bgBottom})`, overflow: "hidden" }}>
-      <Freeze frame={holdStart} active={holding}>
-        {enable3d ? <Background3D palette={palette} sceneStarts={starts} /> : <Background2D palette={palette} />}
-        <Vignette />
-        <GridFloor color={palette.primary} />
-      </Freeze>
+      {!covered && (enable3d ? <Background3D palette={palette} sceneStarts={starts} /> : <Background2D palette={palette} />)}
+      <Vignette />
+      <GridFloor color={palette.primary} />
       <ContentScrim />
       {storyboard.scenes.map((scene, i) => {
         const t = timeline.scenes[i];
@@ -39,12 +38,12 @@ export const MartialShort: React.FC<VideoProps> = ({ storyboard, timeline, narra
           </Sequence>
         );
       })}
-      <Sequence from={holdStart} layout="none">
-        <FinalCard storyboard={storyboard} palette={palette} />
-      </Sequence>
-      {!holding && <Captions words={timeline.words} palette={palette} />}
+      {frame < endStart && <Captions words={timeline.words} palette={palette} />}
       <BrandBug color={palette.primary} />
-      <ProgressBar color={palette.primary} total={holdStart} />
+      <ProgressBar color={palette.primary} total={endStart} />
+      <Sequence from={endStart} layout="none">
+        <SubscribeScene />
+      </Sequence>
       {narrationFile && <Audio src={staticFile(narrationFile)} startFrom={0} volume={1} />}
       {sfxFile && <Audio src={staticFile(sfxFile)} volume={SFX_VOLUME} />}
     </AbsoluteFill>
@@ -52,21 +51,16 @@ export const MartialShort: React.FC<VideoProps> = ({ storyboard, timeline, narra
 };
 
 /**
- * The final frame, also used as the thumbnail. Shorts loop and pause on it, so on its
- * own it names the topic (dominant text), shows a visual anchor (the hook icon), the
- * outcome (outro takeaway), the brand, and a smaller call to action. It settles within
- * HOLD_ENTER_FRAMES and then stays perfectly still.
+ * The thumbnail's content. On its own it names the topic (dominant text), shows a visual
+ * anchor (the hook icon), the outcome (outro takeaway) and a smaller call to action.
  */
-const FinalCard: React.FC<{ storyboard: VideoProps["storyboard"]; palette: Palette; settled?: boolean }> = ({ storyboard, palette, settled = false }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const p = settled ? 1 : Math.min(1, spring({ frame, fps, durationInFrames: HOLD_ENTER_FRAMES, config: { damping: 200 } }));
+const TopicCard: React.FC<{ storyboard: VideoProps["storyboard"]; palette: Palette }> = ({ storyboard, palette }) => {
   const hook = storyboard.scenes[0];
   const outro = storyboard.scenes.at(-1);
   const topic = storyboard.thumbnail_text.toLocaleUpperCase("en-US");
   const width = SAFE.right - SAFE.left;
   return (
-    <AbsoluteFill style={{ opacity: p }}>
+    <AbsoluteFill>
       <AbsoluteFill style={{ background: `radial-gradient(circle at 50% 38%, ${palette.primary}44, transparent 60%)` }} />
       <div
         style={{
@@ -80,7 +74,6 @@ const FinalCard: React.FC<{ storyboard: VideoProps["storyboard"]; palette: Palet
           alignItems: "center",
           justifyContent: "center",
           gap: 48,
-          transform: `scale(${0.94 + 0.06 * p})`,
         }}
       >
         {hook?.type === "hook" && <IconTile name={hook.icon} size={230} palette={palette} progress={1} />}
@@ -196,7 +189,7 @@ const BrandBug: React.FC<{ color: string }> = ({ color }) => (
   </div>
 );
 
-/** Fills up to the start of the final hold, then stays full (the final frame is a still). */
+/** Full by the time the subscribe scene starts. */
 const ProgressBar: React.FC<{ color: string; total: number }> = ({ color, total }) => {
   const frame = useCurrentFrame();
   return (
@@ -206,7 +199,7 @@ const ProgressBar: React.FC<{ color: string; total: number }> = ({ color, total 
   );
 };
 
-/** Poster frame used as the Drive thumbnail (and later the YouTube thumbnail): the same still the video ends on. */
+/** Poster frame used as the Drive thumbnail (and later the YouTube thumbnail). */
 export const Thumbnail: React.FC<VideoProps> = ({ storyboard }) => {
   const palette = PALETTES[storyboard.accent];
   return (
@@ -214,7 +207,7 @@ export const Thumbnail: React.FC<VideoProps> = ({ storyboard }) => {
       <Background2D palette={palette} />
       <Vignette />
       <GridFloor color={palette.primary} />
-      <FinalCard storyboard={storyboard} palette={palette} settled />
+      <TopicCard storyboard={storyboard} palette={palette} />
       <BrandBug color={palette.primary} />
     </AbsoluteFill>
   );

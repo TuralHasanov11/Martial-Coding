@@ -1,5 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { holdFrames, planScenes, SFX_VOLUME, sceneCues } from "../../remotion/timing";
+import { type Cue, endSceneCues, endSceneFrames, planScenes, SFX_VOLUME, sceneCues } from "../../remotion/timing";
 import type { Timeline } from "../captions/timeline";
 import type { Scene } from "../storyboard/schema";
 import { log } from "../util/log";
@@ -48,15 +48,16 @@ export function designSound(scenes: Scene[], timeline: Timeline, opts: SoundDesi
   // 2) Cues shared with the visuals (remotion/timing.ts).
   let variant = 0;
   const plans = planScenes(scenes, timeline);
+  const mixCue = (startFrame: number, cue: Cue) => {
+    const at = (startFrame + cue.frame) / timeline.fps - preRollSeconds[cue.kind];
+    const pan = cue.kind === "pop" || cue.kind === "tick" ? ((variant % 3) - 1) * 0.35 : 0;
+    buf.mix(renderCue(cue.kind, rand, variant++), seconds(at), cue.gain * 0.5, pan);
+  };
   scenes.forEach((scene, s) => {
     const timing = timeline.scenes[s];
     const plan = plans[s];
     if (!timing || !plan) return;
-    for (const cue of sceneCues(scene, s, plan)) {
-      const at = (timing.startFrame + cue.frame) / timeline.fps - preRollSeconds[cue.kind];
-      const pan = cue.kind === "pop" || cue.kind === "tick" ? ((variant % 3) - 1) * 0.35 : 0;
-      buf.mix(renderCue(cue.kind, rand, variant++), seconds(at), cue.gain * 0.5, pan);
-    }
+    for (const cue of sceneCues(scene, s, plan)) mixCue(timing.startFrame, cue);
   });
 
   // 3) Emphasis: a soft low hit on stressed words, at most one every 2.5 s.
@@ -67,10 +68,8 @@ export function designSound(scenes: Scene[], timeline: Timeline, opts: SoundDesi
     buf.mix(impact(rand, 0.6), seconds(w.start), 0.16);
   }
 
-  // 4) The final still frame lands with a whoosh and a soft low hit.
-  const holdAt = (timeline.totalFrames - holdFrames(timeline.fps)) / timeline.fps;
-  buf.mix(renderCue("whoosh", rand, variant++), seconds(holdAt - 6 / timeline.fps - preRollSeconds.whoosh), 0.3);
-  buf.mix(impact(rand, 0.5), seconds(holdAt), 0.25);
+  // 4) The subscribe scene: belt, knot and button presses.
+  for (const cue of endSceneCues()) mixCue(timeline.totalFrames - endSceneFrames(timeline.fps), cue);
 
   addReverb(buf, 0.16);
   master(buf, -3);

@@ -21,10 +21,11 @@ and the result of a real trade-off.
 | [0007](0007-motion-graphics-rendered-in-code.md) | Motion graphics rendered in code with Remotion | ✅ accepted | R-30 to R-37 |
 | [0008](0008-seed-new-sources-and-flood-guard.md) | Seed new sources; flood guard per run | ✅ accepted | R-05, R-06 |
 | [0009](0009-oauth-refresh-token-not-service-account.md) | OAuth refresh token, not a service account | ✅ accepted | R-56 |
-| [0010](0010-sixty-second-default-length.md) | 60-second default, hard guard at the Shorts limit | ✅ accepted | R-15, R-36 |
+| [0010](0010-sixty-second-default-length.md) | 60-second default, hard guard at the Shorts limit | ⛔ superseded by 0017 | R-15, R-36 |
 | [0011](0011-drive-retention-after-publish.md) | Delete published MP4s from Drive after a retention period | ⏳ proposed | R-41, R-42 |
 | [0012](0012-automate-youtube-upload.md) | Upload to YouTube with the Data API | ⏳ proposed | R-40, R-43 |
 | [0013](0013-drive-file-scope-and-app-owned-folders.md) | `drive.file` scope; the app creates its own Drive folders | ✅ accepted | R-38, R-56 |
 | [0014](0014-storyboards-by-claude-desktop-scheduled-task.md) | A daily Claude desktop scheduled task runs the pipeline and writes storyboards | ✅ accepted | R-11 to R-16, R-51 |
 | [0015](0015-kokoro-narration-in-a-project-venv.md) | Narration with Kokoro, in a project virtual environment | ✅ accepted | R-20 to R-24 |
 | [0016](0016-approve-articles-in-telegram.md) | Articles are approved in Telegram before they are queued | ✅ accepted | R-19 |
+| [0017](0017-length-up-to-the-shorts-limit.md) | Videos may use the full Shorts limit | ✅ accepted | R-15, R-36 |

@@ -269,6 +269,7 @@ async function preview(seconds: number): Promise<number> {
 async function frames(): Promise<number> {
   const { sampleProps } = await import("../remotion/sample");
   const picks = sampleProps.timeline.scenes.map((s) => s.startFrame + Math.min(s.durationFrames - 1, 75));
+  picks.push(sampleProps.timeline.totalFrames - 1); // the subscribe scene
   const files = await renderFrames(sampleProps, picks, path.resolve("out", "frames"), (process.env.RENDER_GL as "swangle" | undefined) ?? "swangle", path.resolve("remotion", "public-empty"));
   log.info("Frames rendered", { files });
   return 0;
