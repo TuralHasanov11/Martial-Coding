@@ -37,9 +37,11 @@ npm run render (background)
 
 - **First scan of a source only marks its posts as seen.** No videos are made for posts that existed before.
   This also applies to any source you add to the Resources tab later.
-- **No video without your approval.** Answers take effect at the next run. An unanswered post is never made; you get
-  one reminder after 2 days. Telegram keeps taps for 24 hours, so if the PC was off longer, tap again on the reminder
-  or type `approved` or `skipped` in the post's `status` cell in the Videos tab.
+- **No video without your approval.** With `npm run listen` running, a tap is saved at once (an approved post is
+  queued right away): you see a short popup and the buttons change to the answer. Without it, taps are collected at
+  the next run. Either way the storyboard and video are made at the next run. An unanswered post is never made; you get one reminder after 2 days. Telegram keeps uncollected taps
+  for 24 hours, so if nothing collected them in time, tap again on the reminder or type `approved` or `skipped` in the
+  post's `status` cell in the Videos tab.
   `npm run produce -- <url>` counts as approval.
 - If a page redesign makes many posts look new, at most `MAX_NEW_POSTS_PER_SOURCE` (3) are sent for approval and you get a
   Telegram warning; the rest are marked as seen.
@@ -117,6 +119,15 @@ in `docs/my-voices/` are no longer used, but must still never be committed: the 
 2. Send any message to your new bot, then open
    `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy `message.chat.id` into
    `TELEGRAM_CHAT_ID`.
+3. Optional, for instant answers: keep `npm run listen` running. To start it when you log on to Windows, run this
+   once in PowerShell from the `automation` folder:
+
+   ```powershell
+   $action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c npm run listen >> logs\listen.log 2>&1" -WorkingDirectory (Get-Location)
+   Register-ScheduledTask -TaskName "Martial Coding Telegram listener" -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1))
+   ```
+
+   The listener only saves answers and queues approved posts, so it is safe to have it running while the scheduled task runs `poll`.
 
 ### 5. Check it locally
 
@@ -191,6 +202,7 @@ Never run two schedulers at the same time against the same Sheet.
 | --- | --- |
 | `npm run run` | Poll, then render the videos whose storyboards are ready (manual use) |
 | `npm run poll` | Scan sources and queue new posts for the Claude task |
+| `npm run listen` | Stay running and save Telegram Approve / Skip taps the moment they come in |
 | `npm run article -- <video_id>` | Print a queued post's article text (used by the Claude task) |
 | `npm run storyboard:check -- <video_id>` | Check a storyboard file; prints `OK` or the problems |
 | `npm run storyboard:schema` | Regenerate `storyboard/storyboard.schema.json` from the code |

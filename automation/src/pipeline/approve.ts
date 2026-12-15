@@ -8,8 +8,9 @@ import { wordBudget } from "./produce";
 
 /**
  * New posts wait in the Videos tab as "awaiting_approval" until Tural answers in Telegram
- * (or types "approved" / "skipped" in the Sheet). Nothing listens between runs, so each
- * poll first collects the answers and then asks about posts that have no answer yet.
+ * (or types "approved" / "skipped" in the Sheet). The `listen` command saves taps as they
+ * come; without it, each poll first collects the answers and then asks about posts that have
+ * no answer yet.
  */
 const REMIND_AFTER_MS = 2 * 24 * 3600_000;
 
@@ -19,33 +20,61 @@ const statusOf = (row: StoredRow<VideoRow>) => row.data.status.trim().toLowerCas
 /** Records the button taps, then queues every approved post. */
 export async function collectApprovals(ctx: PipelineContext): Promise<void> {
   try {
-    await ctx.telegram?.drainTaps((taps) => recordTaps(ctx, taps));
+    await ctx.telegram?.drainTaps(async (taps) => void (await recordTaps(ctx, taps)));
   } catch (err) {
     // Taps that were not recorded stay with Telegram (for 24 hours) and are read on the next run.
     log.error("Could not collect all approvals from Telegram", { error: errorMessage(err) });
   }
+  await queueApproved(ctx);
+}
+
+/** Queues every post marked "approved" (by a tap or typed in the Sheet). */
+export async function queueApproved(ctx: PipelineContext): Promise<void> {
   for (const row of await ctx.videos.readAll()) {
     if (statusOf(row) === "approved") await approveRow(ctx, row);
   }
 }
 
-async function recordTaps(ctx: PipelineContext, taps: ApprovalTap[]): Promise<void> {
-  if (taps.length === 0) return;
+/** The listener's handler: saves the taps and queues approved posts at once. */
+export async function recordAndQueueTaps(ctx: PipelineContext, taps: ApprovalTap[]): Promise<Map<string, string>> {
+  const answers = await recordTaps(ctx, taps);
+  await queueApproved(ctx);
+  return answers;
+}
+
+/**
+ * Saves the button taps in the Videos tab and returns, per tap (by query id), the line the
+ * tapper sees in Telegram. Approved posts are queued by the caller.
+ */
+export async function recordTaps(ctx: PipelineContext, taps: ApprovalTap[]): Promise<Map<string, string>> {
+  const answers = new Map<string, string>();
+  if (taps.length === 0) return answers;
   const rows = await ctx.videos.readAll();
   // Later taps replace earlier ones, so a changed mind counts.
   for (const tap of new Map(taps.map((t) => [t.videoId, t])).values()) {
     const row = rows.find((r) => r.data.video_id === tap.videoId);
-    if (!row) continue;
-    const open = statusOf(row) === "awaiting_approval";
-    if (open) {
-      await ctx.videos.update(row.rowNumber, { status: tap.approved ? "approved" : "skipped", updated_at: formatLocalIso(ctx.now()) });
-      log.info(tap.approved ? "Post approved" : "Post skipped", { videoId: tap.videoId });
+    let answer: string;
+    if (!row) {
+      answer = "This post is no longer in the Sheet.";
+      log.warn("Tap for a post that is not in the Sheet", { videoId: tap.videoId });
+    } else {
+      const open = statusOf(row) === "awaiting_approval";
+      if (open) {
+        await ctx.videos.update(row.rowNumber, { status: tap.approved ? "approved" : "skipped", updated_at: formatLocalIso(ctx.now()) });
+        log.info(tap.approved ? "Post approved" : "Post skipped", { videoId: tap.videoId });
+        answer = tap.approved ? "✅ Approved and queued. The video is made at the next run." : "❌ Skipped. No video for this post.";
+      } else {
+        answer = `Already answered (${statusOf(row) || "no status"}).`;
+        log.info("Tap for a post that already has an answer", { videoId: tap.videoId, status: statusOf(row) });
+      }
+      const approved = open ? tap.approved : statusOf(row) !== "skipped";
+      await ctx.telegram?.markAnswered(tap.messageId, approved, row.data.post_url).catch((err: unknown) => {
+        log.warn("Could not update the approval message", { videoId: tap.videoId, error: errorMessage(err) });
+      });
     }
-    const approved = open ? tap.approved : statusOf(row) !== "skipped";
-    await ctx.telegram?.markAnswered(tap.messageId, approved, row.data.post_url).catch((err: unknown) => {
-      log.warn("Could not update the approval message", { videoId: tap.videoId, error: errorMessage(err) });
-    });
+    for (const t of taps) if (t.videoId === tap.videoId) answers.set(t.queryId, answer);
   }
+  return answers;
 }
 
 /** Queues a post that was still waiting for approval (or skipped); any other row is left alone. */

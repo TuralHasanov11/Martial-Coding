@@ -1,0 +1,8 @@
+{
+  // New terminals activate automation/.venv (the Kokoro narration environment).
+  // "python.terminal.activateEnvironment" is for the classic Python extension;
+  // "python-envs.terminal.autoActivationType" (command | shellStartup | off) for the Python Environments extension.
+  "python.terminal.activateEnvironment": true,
+  "python-envs.terminal.autoActivationType": "command",
+  "python.defaultInterpreterPath": "${workspaceFolder}/automation/.venv/Scripts/python.exe"
+}

@@ -10,6 +10,7 @@
   "scripts": {
     "run": "tsx src/cli.ts run",
     "poll": "tsx src/cli.ts poll",
+    "listen": "tsx src/cli.ts listen",
     "render": "tsx src/cli.ts render",
     "render:start": "tsx src/cli.ts render-start",
     "produce": "tsx src/cli.ts produce",

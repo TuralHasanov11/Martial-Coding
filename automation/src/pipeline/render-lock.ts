@@ -46,7 +46,7 @@ export async function withRenderLock<T>(file: string, now: Date, work: () => Pro
   }
 }
 
-function processIsAlive(pid: number): boolean {
+export function processIsAlive(pid: number): boolean {
   try {
     process.kill(pid, 0); // signal 0 only checks that the process exists
     return true;

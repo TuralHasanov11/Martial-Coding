@@ -4,6 +4,7 @@
  *
  *   run                  Poll sources, then render videos whose storyboards are ready (manual use).
  *   poll                 Collect approvals, queue approved posts, scan sources and ask about new posts.
+ *   listen               Stay running and save Telegram Approve / Skip taps the moment they come in.
  *   render               Render videos whose storyboards are ready (MAX_VIDEOS_PER_RUN, one render at a time).
  *   render-start         Start `render` as a detached background process and return at once.
  *   produce <url|id>     Queue (if needed) and render one video now, once its storyboard exists.
@@ -19,15 +20,16 @@
 import "./util/env";
 import { spawn } from "node:child_process";
 import { openSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Capability, loadConfig } from "./config";
 import { DEFAULT_RESOURCES } from "./google/sheet-schema";
 import { createContext, type PipelineContext } from "./pipeline/context";
-import { approveRow } from "./pipeline/approve";
+import { approveRow, recordAndQueueTaps } from "./pipeline/approve";
 import { pollSources, queueVideo } from "./pipeline/poll";
 import { abandonStuckJobs, manualRetryPatch, pendingRows, produceVideo } from "./pipeline/produce";
-import { lockIsActive, readLock, withRenderLock } from "./pipeline/render-lock";
+import { lockIsActive, processIsAlive, readLock, withRenderLock } from "./pipeline/render-lock";
 import { localDate } from "./util/time";
 import { articleAsText, fetchArticle } from "./article/extract";
 import { savePictures } from "./article/pictures";
@@ -49,6 +51,8 @@ async function main(argv: string[]): Promise<number> {
       console.table(outcomes);
       return outcomes.some((o) => o.status === "error") ? 2 : 0;
     }
+    case "listen":
+      return listen(context(["google", "telegram"]));
     case "render":
       return renderPending(context(["google", "telegram"]));
     case "render-start":
@@ -72,13 +76,40 @@ async function main(argv: string[]): Promise<number> {
     case "frames":
       return frames();
     default:
-      console.error(`Unknown command "${command}". Use: run | poll | render | render-start | pending | produce <url|id> | init-sheet | init-drive | article <video_id> | storyboard-schema | storyboard-check <video_id> | preview | frames`);
+      console.error(`Unknown command "${command}". Use: run | poll | listen | render | render-start | pending | produce <url|id> | init-sheet | init-drive | article <video_id> | storyboard-schema | storyboard-check <video_id> | preview | frames`);
       return 1;
   }
 }
 
 function context(caps: Capability[], telegram = true): PipelineContext {
   return createContext(loadConfig(process.env, caps), { telegram });
+}
+
+const LISTEN_LOCK = path.resolve("logs", "listen.lock");
+
+/** Saves approval taps as they come, until Ctrl+C. Restarts itself after a lost connection. */
+async function listen(ctx: PipelineContext): Promise<number> {
+  const telegram = ctx.telegram!;
+  // One listener per bot: a second one would keep cutting off the first one's long poll (409).
+  const lock = await readLock(LISTEN_LOCK);
+  if (lock?.pid && lock.pid !== process.pid && processIsAlive(lock.pid)) {
+    log.info("Another Telegram listener is already running; this one exits", { pid: lock.pid });
+    return 0;
+  }
+  await mkdir(path.dirname(LISTEN_LOCK), { recursive: true });
+  await writeFile(LISTEN_LOCK, String(process.pid));
+  const stop = new AbortController();
+  for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => stop.abort());
+  log.info("Listening for Telegram Approve / Skip taps (Ctrl+C to stop)");
+  while (!stop.signal.aborted) {
+    try {
+      await telegram.listenTaps((taps) => recordAndQueueTaps(ctx, taps), stop.signal);
+    } catch (err) {
+      log.error("Telegram listener failed; restarting in 30 s", { error: errorMessage(err) });
+      await delay(30_000, undefined, { signal: stop.signal }).catch(() => {});
+    }
+  }
+  return 0;
 }
 
 async function runAll(ctx: PipelineContext): Promise<number> {

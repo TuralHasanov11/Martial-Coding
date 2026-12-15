@@ -1,9 +1,12 @@
-import { Api, EntityBuilder, InlineKeyboardBuilder, type InlineKeyboardMarkup, type MessageEntity, type Update } from "node-telegram-bot-api";
+import { Api, EntityBuilder, HTTP_STATUS_CONFLICT, InlineKeyboardBuilder, type InlineKeyboardMarkup, type MessageEntity, TelegramApiError, type Update } from "node-telegram-bot-api";
+import { errorMessage, log } from "../util/log";
 import type { ApprovalRequest, Notifier, VideoReadyMessage } from "./notifier";
 
 export interface TelegramConfig {
   token: string;
   chatId: string;
+  /** Tests pass a fake; the default is the global fetch. */
+  fetch?: typeof fetch;
 }
 
 export interface FormattedMessage {
@@ -22,6 +25,8 @@ export interface ApprovalTap {
   videoId: string;
   approved: boolean;
   messageId: number;
+  /** Lets the listener confirm the tap with a popup. */
+  queryId: string;
 }
 
 /** Button data is "a:<video_id>" (approve) or "s:<video_id>" (skip): Telegram allows at most 64 bytes. */
@@ -35,7 +40,7 @@ export function parseTaps(updates: Update[], chatId: string): ApprovalTap[] {
     const q = "callback_query" in update ? update.callback_query : undefined;
     const match = /^([as]):(.+)$/.exec(q?.data ?? "");
     if (!q?.message || !match || String(q.message.chat.id) !== chatId) return [];
-    return [{ videoId: match[2]!, approved: match[1] === "a", messageId: q.message.message_id }];
+    return [{ videoId: match[2]!, approved: match[1] === "a", messageId: q.message.message_id, queryId: q.id }];
   });
 }
 
@@ -44,16 +49,27 @@ export function formatApproval(m: ApprovalRequest): FormattedMessage {
     .plain(m.reminder ? "🔔 Still waiting for your answer · " : "📰 New article · ").plain(m.sourceName).plain("\n")
     .bold(m.title.slice(0, 500)).plain("\n")
     .link("Read article", m.postUrl).plain("\n\n")
-    .plain("Your answer is picked up at the next run.")
+    .plain("Tap once: the buttons change when your answer is saved.")
     .build();
   return { text, entities, reply_markup: approvalKeyboard(m.videoId) };
 }
 
+/** How long one getUpdates call waits for a tap; the client timeout must be longer. */
+const LONG_POLL_SECONDS = 50;
+
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+  });
+
 export class TelegramNotifier implements Notifier {
   private readonly api: Api;
+  private readonly longPollApi: Api;
 
   constructor(private readonly config: TelegramConfig) {
-    this.api = new Api(config.token, { timeoutMs: 20_000 });
+    this.api = new Api(config.token, { timeoutMs: 20_000, fetch: config.fetch });
+    this.longPollApi = new Api(config.token, { timeoutMs: (LONG_POLL_SECONDS + 20) * 1000, fetch: config.fetch });
   }
 
   async alert(title: string, details: string): Promise<void> {
@@ -81,6 +97,49 @@ export class TelegramNotifier implements Notifier {
       await handle(parseTaps(updates, this.config.chatId));
       offset = updates.at(-1)!.update_id + 1;
     }
+  }
+
+  /**
+   * Waits for taps until `signal` aborts and hands each batch to `handle`, which returns the popup
+   * text for each tap's query. A batch is only acknowledged to Telegram after `handle` succeeded;
+   * otherwise it is retried after a pause. A 409 means `poll` is reading the same taps right now:
+   * it records them too, so the listener just waits and carries on.
+   */
+  async listenTaps(handle: (taps: ApprovalTap[]) => Promise<Map<string, string>>, signal: AbortSignal, pauseMs = 5_000): Promise<void> {
+    let offset: number | undefined;
+    let failedQueries = new Set<string>();
+    while (!signal.aborted) {
+      let updates: Update[];
+      try {
+        updates = await this.longPollApi.getUpdates({ offset, limit: 100, timeout: LONG_POLL_SECONDS, allowed_updates: ["callback_query"] }, signal);
+      } catch (err) {
+        if (signal.aborted) return;
+        if (!(err instanceof TelegramApiError && err.errorCode === HTTP_STATUS_CONFLICT)) throw err;
+        await sleep(pauseMs, signal);
+        continue;
+      }
+      if (updates.length === 0) continue;
+      const taps = parseTaps(updates, this.config.chatId);
+      try {
+        const answers = await handle(taps);
+        await Promise.all(taps.map((t) => this.answerTap(t.queryId, answers.get(t.queryId) ?? "")));
+        failedQueries = new Set();
+        offset = updates.at(-1)!.update_id + 1;
+      } catch (err) {
+        log.error("Could not save Telegram answers; retrying", { error: errorMessage(err) });
+        // Tell the tapper once; the batch stays unacknowledged and is tried again.
+        const fresh = taps.filter((t) => !failedQueries.has(t.queryId));
+        await Promise.all(fresh.map((t) => this.answerTap(t.queryId, "⚠️ Could not save your answer yet. Retrying…")));
+        for (const t of fresh) failedQueries.add(t.queryId);
+        if (signal.aborted) return;
+        await sleep(pauseMs, signal);
+      }
+    }
+  }
+
+  /** Shows a short popup to the tapper; a query that is too old to answer is ignored. */
+  private async answerTap(queryId: string, text: string): Promise<void> {
+    await this.api.answerCallbackQuery({ callback_query_id: queryId, text: text.slice(0, 200) }).catch(() => {});
   }
 
   /** Replaces the buttons with the recorded answer, linking to the article. */

@@ -4,8 +4,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/config";
 import { VIDEO_COLUMNS, type VideoRow } from "../src/google/sheet-schema";
-import { type ApprovalTap, approvalKeyboard, parseTaps } from "../src/notify/telegram";
-import { approveRow, collectApprovals, requestApprovals } from "../src/pipeline/approve";
+import { type ApprovalTap, approvalKeyboard, parseTaps, TelegramNotifier } from "../src/notify/telegram";
+import { approveRow, collectApprovals, recordAndQueueTaps, recordTaps, requestApprovals } from "../src/pipeline/approve";
 import type { PipelineContext } from "../src/pipeline/context";
 import { makeVideoId, pollSources } from "../src/pipeline/poll";
 import { StoryboardQueue } from "../src/storyboard/queue";
@@ -33,7 +33,7 @@ describe("article approval", () => {
   let ctx: PipelineContext;
 
   const setup = (...rows: Array<Partial<VideoRow>>) => videos.rows.push(...rows.map(blank));
-  const tap = (videoId: string, approved: boolean): ApprovalTap => ({ videoId, approved, messageId: 5 });
+  const tap = (videoId: string, approved: boolean): ApprovalTap => ({ videoId, approved, messageId: 5, queryId: `q-${videoId}-${approved}` });
 
   beforeEach(async () => {
     root = await mkdtemp(path.join(tmpdir(), "approve-"));
@@ -87,6 +87,26 @@ describe("article approval", () => {
     telegram.markAnswered.mockRejectedValue(new Error("message not found"));
     await collectApprovals(ctx);
     expect(videos.rows[0]!.status).toBe("awaiting_storyboard");
+  });
+
+  it("recordTaps tells each tapper what happened, without queueing yet", async () => {
+    setup({ video_id: "a", status: "awaiting_approval" }, { video_id: "b", status: "awaiting_approval" }, { video_id: "done", status: "ready" });
+    const answers = await recordTaps(ctx, [tap("a", true), tap("b", false), tap("done", true), tap("gone", true)]);
+    expect(Object.fromEntries(answers)).toEqual({
+      "q-a-true": "✅ Approved and queued. The video is made at the next run.",
+      "q-b-false": "❌ Skipped. No video for this post.",
+      "q-done-true": "Already answered (ready).",
+      "q-gone-true": "This post is no longer in the Sheet.",
+    });
+    expect(videos.rows.map((r) => r.status)).toEqual(["approved", "skipped", "ready"]);
+    expect(await queue.waiting()).toEqual([]);
+  });
+
+  it("the listener queues an approved post at once", async () => {
+    setup({ video_id: "a", status: "awaiting_approval" }, { video_id: "b", status: "awaiting_approval" });
+    await recordAndQueueTaps(ctx, [tap("a", true), tap("b", false)]);
+    expect(videos.rows.map((r) => r.status)).toEqual(["awaiting_storyboard", "skipped"]);
+    expect(await queue.waiting()).toEqual(["a"]);
   });
 
   it("asks once, reminds once after 2 days, then stays quiet", async () => {
@@ -147,12 +167,67 @@ describe("approval buttons", () => {
     const buttons = approvalKeyboard(id).inline_keyboard.flat().map((b) => (b as { callback_data: string }).callback_data);
     for (const data of buttons) expect(Buffer.byteLength(data)).toBeLessThanOrEqual(64);
     expect(parseTaps(buttons.map((d) => press(d)) as never, "42")).toEqual([
-      { videoId: id, approved: true, messageId: 9 },
-      { videoId: id, approved: false, messageId: 9 },
+      { videoId: id, approved: true, messageId: 9, queryId: "1" },
+      { videoId: id, approved: false, messageId: 9, queryId: "1" },
     ]);
   });
 
   it("ignores other chats, unknown data and ordinary messages", () => {
     expect(parseTaps([press("a:x", 7), press("z:x"), press("a:"), { update_id: 2, message: {} }] as never, "42")).toEqual([]);
+  });
+});
+
+describe("tap listener", () => {
+  const update = (update_id: number, data: string) => ({
+    update_id,
+    callback_query: { id: `q${update_id}`, from: { id: 42 }, data, message: { message_id: 9, chat: { id: 42, type: "private" } } },
+  });
+  const ok = (result: unknown) => new Response(JSON.stringify({ ok: true, result }), { headers: { "content-type": "application/json" } });
+  const conflict = () => new Response(JSON.stringify({ ok: false, error_code: 409, description: "Conflict: terminated by other getUpdates request" }), { status: 409 });
+
+  /** A fake Telegram: getUpdates answers come from `script`; the listener stops when it runs out. */
+  function fakeTelegram(script: Array<() => Response>, stop: AbortController) {
+    const calls: Array<{ method: string; body: Record<string, unknown> }> = [];
+    const fetch = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const method = String(url).split("/").at(-1)!;
+      const body: Record<string, unknown> = Object.fromEntries(new URLSearchParams(String(init?.body ?? "")));
+      calls.push({ method, body });
+      if (method !== "getUpdates") return ok(true);
+      const next = script.shift();
+      if (!next) {
+        stop.abort();
+        return ok([]);
+      }
+      return next();
+    });
+    return { calls, notifier: new TelegramNotifier({ token: "1:x", chatId: "42", fetch: fetch as typeof globalThis.fetch }) };
+  }
+
+  it("answers each tap with the saved outcome and moves past it; waits out a 409 from poll", async () => {
+    const stop = new AbortController();
+    const { calls, notifier } = fakeTelegram([conflict, () => ok([update(7, "a:vid")])], stop);
+    const handle = vi.fn(async (taps: ApprovalTap[]) => new Map(taps.map((t) => [t.queryId, "saved"])));
+    await notifier.listenTaps(handle, stop.signal, 1);
+
+    expect(handle).toHaveBeenCalledTimes(1);
+    expect(handle.mock.calls[0]![0]).toEqual([{ videoId: "vid", approved: true, messageId: 9, queryId: "q7" }]);
+    expect(calls.filter((c) => c.method === "answerCallbackQuery").map((c) => c.body)).toEqual([{ callback_query_id: "q7", text: "saved" }]);
+    expect(calls.filter((c) => c.method === "getUpdates").at(-1)!.body.offset).toBe("8");
+  });
+
+  it("keeps a batch it could not save, warns the tapper once and tries again", async () => {
+    const stop = new AbortController();
+    const batch = () => ok([update(3, "s:vid")]);
+    const { calls, notifier } = fakeTelegram([batch, batch, batch], stop);
+    const handle = vi.fn()
+      .mockRejectedValueOnce(new Error("Sheets down"))
+      .mockRejectedValueOnce(new Error("Sheets down"))
+      .mockResolvedValueOnce(new Map([["q3", "saved"]]));
+    await notifier.listenTaps(handle, stop.signal, 1);
+
+    expect(handle).toHaveBeenCalledTimes(3);
+    const offsets = calls.filter((c) => c.method === "getUpdates").map((c) => c.body.offset);
+    expect(offsets).toEqual([undefined, undefined, undefined, "4"]);
+    expect(calls.filter((c) => c.method === "answerCallbackQuery").map((c) => c.body.text)).toEqual(["⚠️ Could not save your answer yet. Retrying…", "saved"]);
   });
 });

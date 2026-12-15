@@ -1,0 +1,17 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // Saves Telegram Approve / Skip taps as they come (see automation/README.md).
+      // Runs when the folder opens; VS Code asks once to "Allow Automatic Tasks".
+      "label": "Telegram listener",
+      "type": "shell",
+      "command": "npm run listen",
+      "options": { "cwd": "${workspaceFolder}/automation" },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "dedicated", "showReuseMessage": false },
+      "runOptions": { "runOn": "folderOpen" }
+    }
+  ]
+}
