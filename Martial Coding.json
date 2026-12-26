@@ -3,6 +3,65 @@
   "nodes": [
     {
       "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Google Sheets Trigger: Get new video row').item.json.video_id }}",
+          "mode": "id"
+        },
+        "options": {
+          "binaryPropertyName": "video_data"
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        528,
+        0
+      ],
+      "id": "fe079e6e-d8f0-400b-a36f-4fb67366b3ef",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "FZ9wZ9hiFc1inzVX",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Google Sheets Trigger: Get new video row').item.json.title_en }}",
+        "regionCode": "DE",
+        "categoryId": "28",
+        "binaryProperty": "video_data",
+        "options": {
+          "defaultLanguage": "en",
+          "description": "={{ $('Google Sheets Trigger: Get new video row').item.json.description_en }}",
+          "privacyStatus": "public",
+          "publicStatsViewable": true,
+          "publishAt": "={{ $now.plus({ minutes: 10 }).toISO() }}",
+          "tags": ""
+        }
+      },
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        768,
+        0
+      ],
+      "id": "7f6685e4-cf91-41ec-acdd-af51285aec5b",
+      "name": "Upload a video",
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "9FkonTCxnLYiPOT2",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "parameters": {
         "pollTimes": {
           "item": [
             {
@@ -32,63 +91,12 @@
         0,
         0
       ],
-      "id": "5b3c8307-2fcf-4040-a2b2-0bb1550ee7e5",
-      "name": "Google Sheets Trigger",
+      "id": "312e27b6-0740-47c8-8f6f-584bac9ef68e",
+      "name": "Google Sheets Trigger: Get new video row",
       "credentials": {
         "googleSheetsTriggerOAuth2Api": {
-          "id": "At9LCiJvWwPctxHj",
+          "id": "gpkCni24yk8SEniN",
           "name": "Google Sheets Trigger account"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "operation": "sendAndWait",
-        "sendTo": "hasanovtural11@gmail.com",
-        "subject": "Martial Coding video approval",
-        "message": "=Do you want to upload \"{{ $json.title_en }}\" to YouTube? ",
-        "options": {}
-      },
-      "type": "n8n-nodes-base.gmail",
-      "typeVersion": 2.2,
-      "position": [
-        224,
-        0
-      ],
-      "id": "c704588d-11e5-4529-8de4-363b61f4acf0",
-      "name": "Send a message",
-      "webhookId": "3220d0d8-ec13-4d6d-be0f-60e7622fe016",
-      "credentials": {
-        "gmailOAuth2": {
-          "id": "JszvacOFiCM2J6TF",
-          "name": "Gmail account"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "operation": "download",
-        "fileId": {
-          "__rl": true,
-          "value": "={{ $('Google Sheets Trigger').item.json.video_id }}",
-          "mode": "id"
-        },
-        "options": {
-          "binaryPropertyName": "video_data"
-        }
-      },
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        672,
-        0
-      ],
-      "id": "91a5a3f1-6a9e-4608-a6f0-b28d5f96ca60",
-      "name": "Download file",
-      "credentials": {
-        "googleDriveOAuth2Api": {
-          "id": "L5g9SbUqezrEL9tt",
-          "name": "Google Drive account"
         }
       }
     },
@@ -103,11 +111,11 @@
           },
           "conditions": [
             {
-              "id": "0c270cdf-464f-4ff3-98c4-07e56e674639",
-              "leftValue": "={{ $json.data.approved }}",
-              "rightValue": true,
+              "id": "9be5c429-c425-4f50-940d-af283ea149e0",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "ready",
               "operator": {
-                "type": "boolean",
+                "type": "string",
                 "operation": "equals"
               }
             }
@@ -116,76 +124,18 @@
         },
         "options": {}
       },
-      "type": "n8n-nodes-base.if",
+      "type": "n8n-nodes-base.filter",
       "typeVersion": 2.4,
       "position": [
-        448,
+        224,
         0
       ],
-      "id": "2cedc43a-3fa4-4344-8ad5-6e4bba668949",
-      "name": "If"
-    },
-    {
-      "parameters": {
-        "resource": "video",
-        "operation": "upload",
-        "title": "={{ $('Google Sheets Trigger').item.json.title_en }}",
-        "regionCode": "DE",
-        "categoryId": "28",
-        "binaryProperty": "video_data",
-        "options": {}
-      },
-      "type": "n8n-nodes-base.youTube",
-      "typeVersion": 1,
-      "position": [
-        896,
-        0
-      ],
-      "id": "7baa8f5a-019e-4df6-86ad-459d3b86037b",
-      "name": "Upload a video",
-      "credentials": {
-        "youTubeOAuth2Api": {
-          "id": "aWGmfBfiJ3g6IE3u",
-          "name": "YouTube account"
-        }
-      }
+      "id": "16863037-8b52-4f25-9fa8-86e01795fb45",
+      "name": "Filter"
     }
   ],
   "pinData": {},
   "connections": {
-    "Google Sheets Trigger": {
-      "main": [
-        [
-          {
-            "node": "Send a message",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Send a message": {
-      "main": [
-        [
-          {
-            "node": "If",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "If": {
-      "main": [
-        [
-          {
-            "node": "Download file",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Download file": {
       "main": [
         [
@@ -196,19 +146,50 @@
           }
         ]
       ]
+    },
+    "Google Sheets Trigger: Get new video row": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload a video": {
+      "main": [
+        []
+      ]
     }
   },
   "active": true,
   "settings": {
     "executionOrder": "v1",
-    "binaryMode": "separate"
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Berlin",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
   },
-  "versionId": "37869fab-4760-45de-b45e-97cd2d74a552",
+  "versionId": "bcf71234-2e7b-44d2-b71b-d9d5919010e1",
   "meta": {
     "templateCredsSetupCompleted": true,
-    "instanceId": "e11ba587d053630b996642491c63b72de35aa4e2ae39e3b4ee905c2fe28724b2"
+    "instanceId": "298bcf692e3e706601cd6fe321bb8772724e8d856bede0773e5ccc488ea28bdb"
   },
   "nodeGroups": [],
-  "id": "at7sUrWD3od3lIvt",
+  "id": "8EKKPIjrnJLbz34F",
   "tags": []
 }

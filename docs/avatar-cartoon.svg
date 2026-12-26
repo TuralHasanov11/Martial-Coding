@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 40 400 530" width="400" height="530">
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ebbd9c"/>
+      <stop offset="1" stop-color="#dca582"/>
+    </linearGradient>
+    <linearGradient id="arm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eebf9e"/>
+      <stop offset="1" stop-color="#d39a76"/>
+    </linearGradient>
+    <linearGradient id="tee" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#23222e"/>
+      <stop offset="1" stop-color="#121119"/>
+    </linearGradient>
+  </defs>
+
+  <!-- torso -->
+  <g id="body">
+    <path d="M38 570 L50 410 C60 386 96 374 140 366 L162 356 L238 356 L260 366 C304 374 340 386 350 410 L362 570 Z" fill="url(#tee)" stroke="#0d0d1a" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M160 286 L160 360 C178 386 222 386 240 360 L240 286 Z" fill="#d49b78" stroke="#0d0d1a" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M160 328 C188 352 212 352 240 328 L240 298 L160 298 Z" fill="#b97f5f" opacity="0.6"/>
+    <path d="M154 360 C176 398 224 398 246 360" fill="none" stroke="#33313f" stroke-width="9" stroke-linecap="round"/>
+    <text x="200" y="420" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="28" fill="url(#brand)">&lt;MC&gt;</text>
+  </g>
+
+  <!-- crossed arms -->
+  <g id="arms">
+<g transform="translate(0 46)">    <!-- left forearm, tucked underneath -->
+    <path d="M56 478 C120 468 220 466 314 470 L316 510 C220 514 120 516 62 514 Z" fill="#d39a76" stroke="#0d0d1a" stroke-width="4" stroke-linejoin="round"/>
+</g>
+    <!-- upper arms, athletic but proportional -->
+    <path id="upper-arm-l" d="M50 422 C34 456 38 512 58 548 L114 544 C104 506 102 462 108 426 Z" fill="url(#arm)" stroke="#0d0d1a" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M48 446 C42 470 44 494 50 512" fill="none" stroke="#fbd6bb" stroke-width="4" stroke-linecap="round" opacity="0.8"/>
+    <path id="upper-arm-r" d="M350 422 C366 456 362 512 342 548 L286 544 C296 506 298 462 292 426 Z" fill="url(#arm)" stroke="#0d0d1a" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M352 446 C358 470 356 494 350 512" fill="none" stroke="#fbd6bb" stroke-width="4" stroke-linecap="round" opacity="0.8"/>
+    <!-- sleeves -->
+    <path d="M140 366 C98 372 66 382 54 402 L46 430 C66 440 92 440 112 432 L116 396 Z" fill="url(#tee)" stroke="#0d0d1a" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M260 366 C302 372 334 382 346 402 L354 430 C334 440 308 440 288 432 L284 396 Z" fill="url(#tee)" stroke="#0d0d1a" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M48 428 C68 437 92 437 110 430" fill="none" stroke="#33313f" stroke-width="5" stroke-linecap="round"/>
+    <path d="M352 428 C332 437 308 437 290 430" fill="none" stroke="#33313f" stroke-width="5" stroke-linecap="round"/>
+<g transform="translate(0 46)">    <!-- right forearm on top, hand gripping the left upper arm -->
+    <path id="forearm-r" d="M348 452 C282 438 180 434 112 438 L110 476 C180 480 282 484 346 494 Z" fill="url(#arm)" stroke="#0d0d1a" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M300 452 C250 446 190 446 150 448" fill="none" stroke="#fbd6bb" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+    <path d="M110 476 C180 480 282 484 346 494" fill="none" stroke="#0d0d1a" stroke-width="2" opacity="0.25"/>
+    <!-- brand wrist wrap -->
+    <path d="M118 437 L142 436 L142 478 L118 477 Z" fill="url(#brand)" stroke="#0d0d1a" stroke-width="4" stroke-linejoin="round"/>
+    <!-- hand -->
+    <path id="hand-r" d="M120 436 C96 430 72 432 62 444 C56 456 58 470 70 478 C86 482 104 480 120 476 Z" fill="url(#arm)" stroke="#0d0d1a" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M66 450 L94 450 M64 462 L94 462 M68 473 L94 472" stroke="#bf835f" stroke-width="3" stroke-linecap="round"/>
+</g>
+  </g>
+
+  <g id="head">
+    <!-- ears -->
+    <ellipse cx="117" cy="218" rx="15" ry="25" fill="#dca582" stroke="#0d0d1a" stroke-width="4"/>
+    <ellipse cx="283" cy="218" rx="15" ry="25" fill="#dca582" stroke="#0d0d1a" stroke-width="4"/>
+    <path d="M286 206 C279 212 279 226 286 232" fill="none" stroke="#b97f5f" stroke-width="3" stroke-linecap="round"/>
+    <!-- face -->
+    <path id="face" d="M120 168 C120 106 280 106 280 168 L280 236 C280 264 268 288 248 306 C234 318 220 325 200 325 C180 325 166 318 152 306 C132 288 120 264 120 236 Z" fill="url(#skin)" stroke="#0d0d1a" stroke-width="4"/>
+    
+    <ellipse cx="148" cy="252" rx="14" ry="8" fill="#e58f7a" opacity="0.25"/>
+    <ellipse cx="252" cy="252" rx="14" ry="8" fill="#e58f7a" opacity="0.25"/>
+
+    <!-- hair: short tapered sides -->
+    <path d="M121 206 C117 180 118 160 124 146 L136 152 L134 206 Z" fill="#2a1f1a" opacity="0.6"/>
+    <path d="M280 204 C284 180 284 160 278 144 L266 146 L268 204 Z" fill="#2a1f1a" opacity="0.6"/>
+    <!-- hair: short top combed to one side, square temple corner, fringe falling over the forehead -->
+    <path id="hair" d="M124 190 C114 156 116 122 134 100 C156 76 206 68 244 76 C276 84 294 110 288 146 L282 152 C278 140 270 134 262 134 C236 132 200 136 172 144 C154 150 140 160 132 176 Z" fill="#1f1714" stroke="#0d0d1a" stroke-width="4" stroke-linejoin="round"/>
+    <!-- comb lines swept toward the fringe -->
+    <path d="M266 100 C236 88 196 90 160 104" fill="none" stroke="#3b2d26" stroke-width="4" stroke-linecap="round"/>
+    <path d="M272 118 C240 106 200 108 166 122" fill="none" stroke="#3b2d26" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M238 86 C210 80 176 84 148 98" fill="none" stroke="#3b2d26" stroke-width="3" stroke-linecap="round"/>
+    <!-- brows -->
+    <g id="brows" fill="#1f1714">
+      <path d="M138 188 C152 180 172 179 188 182 L187 193 C172 191 154 192 140 197 Z"/>
+      <path d="M262 188 C248 180 228 179 212 182 L213 193 C228 191 246 192 260 197 Z"/>
+    </g>
+    <!-- eyes -->
+    <g id="eyes">
+      <g id="eye-l">
+        <path d="M146 212 C154 203 176 203 182 212 C176 220 154 220 146 212 Z" fill="#fbf7f2"/>
+        <circle cx="165" cy="213" r="7.5" fill="#5a3a26"/>
+        <circle cx="165" cy="213" r="3.6" fill="#120c09"/>
+        <circle cx="167.5" cy="210.5" r="1.8" fill="#fff"/>
+        <path d="M140 198 L188 198 L184 210 C177 205 153 205 144 210 Z" fill="#e6b593"/>
+        <path d="M144 210 C153 205 177 205 184 210" fill="none" stroke="#1f1714" stroke-width="4.5" stroke-linecap="round"/>
+      </g>
+      <g id="eye-r">
+        <path d="M218 212 C224 203 246 203 254 212 C246 220 224 220 218 212 Z" fill="#fbf7f2"/>
+        <circle cx="235" cy="213" r="7.5" fill="#5a3a26"/>
+        <circle cx="235" cy="213" r="3.6" fill="#120c09"/>
+        <circle cx="237.5" cy="210.5" r="1.8" fill="#fff"/>
+        <path d="M212 198 L260 198 L256 210 C247 205 223 205 216 210 Z" fill="#e6b593"/>
+        <path d="M216 210 C223 205 247 205 256 210" fill="none" stroke="#1f1714" stroke-width="4.5" stroke-linecap="round"/>
+      </g>
+    </g>
+    <path d="M198 220 C195 236 188 248 193 255 C198 259 206 259 210 255" fill="none" stroke="#a8694d" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g id="mouth-closed">
+      <path d="M180 287 C192 291 208 291 220 287" fill="none" stroke="#7d3f35" stroke-width="4" stroke-linecap="round"/>
+      <path d="M188 297 C196 300 204 300 212 297" fill="none" stroke="#b97f5f" stroke-width="3" stroke-linecap="round"/>
+    </g>
+  </g>
+
+</svg>

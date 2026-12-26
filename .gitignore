@@ -1,6 +1,9 @@
 # Tural's voice samples: never publish (anyone could clone the voice from them)
 docs/my-voices/
 
+# Tural's photo, the reference for the avatar: never publish
+docs/avatar.jpeg
+
 # Local secrets
 .env
 

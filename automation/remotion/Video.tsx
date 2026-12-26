@@ -1,6 +1,7 @@
 import type React from "react";
 import { useMemo } from "react";
 import { AbsoluteFill, Audio, interpolate, Sequence, staticFile, useCurrentFrame } from "remotion";
+import { Avatar } from "./components/Avatar";
 import { Background2D, Background3D } from "./components/Background3D";
 import { Captions } from "./components/Captions";
 import { IconTile } from "./components/motion";
@@ -39,6 +40,7 @@ export const MartialShort: React.FC<VideoProps> = ({ storyboard, timeline, narra
         );
       })}
       {frame < endStart && <Captions words={timeline.words} palette={palette} />}
+      {!covered && <Avatar words={timeline.words} sceneStarts={starts} endStart={endStart} />}
       <BrandBug color={palette.primary} />
       <ProgressBar color={palette.primary} total={endStart} />
       <Sequence from={endStart} layout="none">

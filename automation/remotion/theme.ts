@@ -41,3 +41,8 @@ export const FPS = 30;
  */
 export const SAFE = { top: 210, bottom: 1500, left: 70, right: 930 } as const;
 export const CAPTION_Y = 1240;
+
+/** The presenter avatar: lower-left, beside the subtitles, its feet on the safe area's bottom edge. */
+export const AVATAR = { left: 34, top: 1200, width: 230 } as const;
+/** Subtitles start right of the avatar. */
+export const CAPTION_LEFT = AVATAR.left + AVATAR.width + 14;

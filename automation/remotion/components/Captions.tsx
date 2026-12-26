@@ -3,7 +3,7 @@ import type React from "react";
 import { useMemo } from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { type CaptionToken, type TimedWord, toCaptions, wordKey } from "../../src/captions/timeline";
-import { CAPTION_Y, FONT, type Palette } from "../theme";
+import { CAPTION_LEFT, CAPTION_Y, FONT, type Palette } from "../theme";
 
 /**
  * Burned-in English subtitles, TikTok style: short pages of 2-4 words, the word
@@ -36,7 +36,7 @@ export const Captions: React.FC<{ words: TimedWord[]; palette: Palette }> = ({ w
     <div
       style={{
         position: "absolute",
-        left: 60,
+        left: CAPTION_LEFT,
         right: 60,
         top: CAPTION_Y,
         display: "flex",
