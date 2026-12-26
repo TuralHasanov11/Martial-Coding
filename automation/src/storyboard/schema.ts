@@ -109,8 +109,12 @@ const CodeScene = z.object({
   type: z.literal("code"),
   ...base,
   heading: z.string(),
-  language: z.string().describe("e.g. csharp, typescript, python, bash, json"),
-  code: z.string().describe("The article's own code, at most 10 short lines, max 34 characters per line. Copy it exactly and in order: you may leave lines out, change indentation and break a long line in two, nothing else"),
+  language: z.string().describe("Lower-case language id, e.g. csharp, typescript, python, bash, powershell, json, yaml; \"text\" for prompts and plain output"),
+  code: z
+    .string()
+    .describe(
+      "The article's own code, at most 10 short lines, max 40 characters per line. Copy it exactly and in order: you may leave lines out, change indentation and break a long line in two, nothing else. Indent with spaces the way an editor formats it: 4 per level for C#, Java, Python and PowerShell, 2 for JavaScript, TypeScript, JSON and YAML. Break a long line only where an editor would wrap it (after `=`, before `.Method(`, after `,`), and indent the continuation one level deeper than the line it continues. Prefer leaving a line out over breaking it more than once",
+    ),
 });
 
 const StepsScene = z.object({

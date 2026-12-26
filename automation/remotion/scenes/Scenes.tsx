@@ -2,9 +2,10 @@ import type React from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { Scene } from "../../src/storyboard/schema";
 import { Callouts, GlassCard, IconTile, KineticText, formatNumber, useEnter } from "../components/motion";
-import { fitFontSize, fitMonoSize } from "../fit";
+import { fitFontSize } from "../fit";
 import { COUNT_FRAMES, ENTER_FRAMES, type ScenePlan, comparisonTitleIndexes } from "../timing";
-import { FONT, MONO, type Palette } from "../theme";
+import { FONT, type Palette } from "../theme";
+import { CodeScene } from "./CodeScene";
 import { DiagramScene } from "./DiagramScene";
 import { ScreenScene } from "./ScreenScene";
 import { Heading, type Props, Stage, spotOf, useBeatPulse, useSpotlight, W } from "./shared";
@@ -266,64 +267,6 @@ export const QuoteScene: React.FC<Props<"quote">> = ({ scene, palette, plan }) =
     </Stage>
   );
 };
-
-export const CodeScene: React.FC<Props<"code">> = ({ scene, palette, plan }) => {
-  const frame = useCurrentFrame();
-  const lines = scene.code.split("\n");
-  const p = useEnter(ENTER_FRAMES - 6);
-  const spot = useSpotlight(plan, lines.length);
-  // Three extra characters for the line-number gutter.
-  const size = fitMonoSize(lines.map((l) => `   ${l}`), { max: 40, min: 26, width: W - 60 });
-  return (
-    <Stage>
-      <Heading kicker="Code" text={scene.heading} palette={palette} size={64} />
-      <GlassCard progress={p} palette={palette} style={{ padding: 0, overflow: "hidden" }}>
-        <div style={{ display: "flex", gap: 12, padding: "20px 26px", background: "rgba(255,255,255,0.05)", alignItems: "center" }}>
-          {["#ff5f57", "#febc2e", "#28c840"].map((c) => (
-            <div key={c} style={{ width: 20, height: 20, borderRadius: 10, background: c }} />
-          ))}
-          <div style={{ marginLeft: 16, fontFamily: MONO, fontSize: 30, color: "rgba(255,255,255,0.6)" }}>{scene.language}</div>
-        </div>
-        <div style={{ padding: "26px 30px", fontFamily: MONO, fontSize: size, lineHeight: 1.5, color: "#e6edf3" }}>
-          {lines.map((line, i) => {
-            const start = plan.items[i] ?? 0;
-            const chars = Math.floor(interpolate(frame, [start, start + 10], [0, line.length], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }));
-            const cursor = frame >= start && chars < line.length;
-            const hi = spotOf(spot, i);
-            return (
-              <div key={i} style={{ whiteSpace: "pre", minHeight: size * 1.5, margin: "0 -30px", padding: "0 30px", background: `${palette.primary}${Math.round(hi * 40).toString(16).padStart(2, "0")}` }}>
-                <span style={{ color: "rgba(255,255,255,0.3)", marginRight: size * 0.6 }}>{String(i + 1).padStart(2, " ")}</span>
-                {colorize(line.slice(0, chars), palette)}
-                {cursor && <span style={{ background: palette.primary, color: palette.primary }}>_</span>}
-              </div>
-            );
-          })}
-        </div>
-      </GlassCard>
-    </Stage>
-  );
-};
-
-/** Very small, language-agnostic highlighter: strings, comments, keywords, numbers. */
-function colorize(code: string, palette: Palette): React.ReactNode {
-  const re = /("[^"]*"?|'[^']*'?|`[^`]*`?|\/\/.*$|#.*$|\b(?:const|let|var|function|return|await|async|new|class|public|private|static|void|var|using|import|from|export|if|else|for|while|def|true|false|null|None)\b|\b\d+(?:\.\d+)?\b)/g;
-  const out: React.ReactNode[] = [];
-  let last = 0;
-  for (const m of code.matchAll(re)) {
-    const idx = m.index ?? 0;
-    if (idx > last) out.push(code.slice(last, idx));
-    const tok = m[0];
-    const color = /^["'`]/.test(tok) ? "#a5d6ff" : /^(\/\/|#)/.test(tok) ? "#8b949e" : /^\d/.test(tok) ? "#79c0ff" : palette.primary;
-    out.push(
-      <span key={idx} style={{ color }}>
-        {tok}
-      </span>,
-    );
-    last = idx + tok.length;
-  }
-  if (last < code.length) out.push(code.slice(last));
-  return out;
-}
 
 export const StepsScene: React.FC<Props<"steps">> = ({ scene, palette, plan }) => {
   const frame = useCurrentFrame();
